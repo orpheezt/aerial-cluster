@@ -1,0 +1,7 @@
+---
+tailscale_hostname: "{{ cluster_name | default('aerial') }}-gateway"
+tailscale_tags: []
+tailscale_authkey: ""
+tailscale_authkey_file: "{{ cluster_state_dir | default(playbook_dir + '/.state') }}/tailscale.key"
+tailscale_ssh_enabled: false
+tailscale_manage_firewall: "{{ cluster_manage_firewall | default(true) }}"

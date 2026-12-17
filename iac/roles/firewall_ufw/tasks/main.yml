@@ -1,0 +1,43 @@
+---
+- name: Manage UFW firewall baseline
+  when: firewall_ufw_manage | bool
+  block:
+    - name: Install ufw
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Set default UFW policies
+      community.general.ufw:
+        direction: "{{ item.direction }}"
+        policy: "{{ item.policy }}"
+      loop:
+        - { direction: incoming, policy: "{{ firewall_ufw_default_incoming }}" }
+        - { direction: outgoing, policy: "{{ firewall_ufw_default_outgoing }}" }
+
+    - name: Allow SSH fallback when no explicit rules were provided
+      community.general.ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+      when:
+        - firewall_ufw_allow_ssh_fallback | bool
+        - firewall_ufw_rules | length == 0
+
+    - name: Apply declarative UFW rules
+      community.general.ufw:
+        rule: "{{ item.rule | default('allow') }}"
+        from_ip: "{{ item.from_ip | default(omit) }}"
+        port: "{{ item.port | default(omit) }}"
+        proto: "{{ item.proto | default(omit) }}"
+        interface: "{{ item.interface | default(omit) }}"
+        direction: "{{ item.direction | default(omit) }}"
+        comment: "{{ item.comment | default(omit) }}"
+      loop: "{{ firewall_ufw_rules }}"
+
+    - name: Enable UFW
+      community.general.ufw:
+        state: enabled
+      when: firewall_ufw_enabled | bool

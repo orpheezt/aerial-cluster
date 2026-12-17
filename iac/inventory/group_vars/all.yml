@@ -1,0 +1,72 @@
+---
+# Standalone aerial-cluster Ansible defaults.
+# Override in your own inventory/group_vars/ or pass `-e` / `@vars.yml`.
+
+# Core cluster identity & network
+cluster_name: aerial
+cluster_domain: aerial.internal
+cluster_admin_user: hpc
+cluster_admin_uid: 2000
+cluster_cidr: 10.43.0.0/24
+cluster_management_ip: 10.43.0.1
+cluster_manage_firewall: true
+cluster_state_dir: "{{ playbook_dir }}/.state"
+
+# Slurm settings
+slurm_partition_name: compute
+slurm_db_name: slurm_acct_db
+slurm_db_user: slurm
+
+# Observability agent settings
+observability_syslog_enabled: true
+observability_syslog_port: 1515
+
+# Gateway Tailscale access
+tailscale_hostname: aerial-gateway
+tailscale_tags:
+  - "tag:homelab"
+
+# Optional libvirt VM provisioning settings (used by provision.yml / destroy.yml)
+libvirt_cluster_uri: qemu:///system
+libvirt_cluster_pool_name: aerial-pool
+libvirt_cluster_pool_path: /var/lib/libvirt/images/aerial-cluster
+libvirt_cluster_base_image_src: ""
+libvirt_cluster_base_vol_name: resolute-base.qcow2
+libvirt_cluster_osinfo: ubuntu24.04
+libvirt_cluster_network:
+  name: aerial-net
+  bridge: virbr-aerial
+  gateway: 10.43.0.1
+  netmask: 255.255.255.0
+  cidr: 10.43.0.0/24
+  dhcp_start: 10.43.0.100
+  dhcp_end: 10.43.0.200
+libvirt_cluster_nodes:
+  - name: aerial-gateway
+    role: gateway
+    ip: 10.43.0.10
+    mac: "52:54:00:00:00:10"
+    vcpus: 2
+    memory_mb: 2048
+    disk_gb: 20
+  - name: aerial-controller
+    role: controller
+    ip: 10.43.0.11
+    mac: "52:54:00:00:00:11"
+    vcpus: 2
+    memory_mb: 2048
+    disk_gb: 30
+  - name: aerial-node01
+    role: compute
+    ip: 10.43.0.21
+    mac: "52:54:00:00:00:15"
+    vcpus: 4
+    memory_mb: 8192
+    disk_gb: 20
+  - name: aerial-node02
+    role: compute
+    ip: 10.43.0.22
+    mac: "52:54:00:00:00:16"
+    vcpus: 4
+    memory_mb: 8192
+    disk_gb: 20

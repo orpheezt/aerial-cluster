@@ -1,0 +1,14 @@
+*.* action(
+    type="omfwd"
+    target="{{ observability_syslog_host }}"
+    port="{{ observability_syslog_port }}"
+    protocol="tcp"
+    TCP_Framing="octet-counted"
+    template="RSYSLOG_SyslogProtocol23Format"
+    queue.type="LinkedList"
+    queue.filename="hpc_loki_fwd"
+    queue.maxdiskspace="64m"
+    queue.saveonshutdown="on"
+    action.resumeRetryCount="-1"
+    action.resumeInterval="10"
+)

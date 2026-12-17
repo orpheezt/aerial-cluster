@@ -1,0 +1,14 @@
+AuthType=auth/slurm
+DbdHost={{ slurm_controller_host }}
+DbdPort=6819
+SlurmUser=slurm
+PidFile=/run/slurmdbd.pid
+DebugLevel=info
+LogFile=/var/log/slurm/slurmdbd.log
+
+StorageType=accounting_storage/mysql
+StorageHost=127.0.0.1
+StoragePort=3306
+StorageUser={{ slurm_db_user }}
+StoragePass={{ _slurm_db_password }}
+StorageLoc={{ slurm_db_name }}

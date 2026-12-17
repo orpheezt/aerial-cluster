@@ -1,0 +1,10 @@
+---
+observability_node_exporter_enabled: true
+observability_node_exporter_port: 9100
+observability_scrape_from_ip: "{{ cluster_management_ip | default('') }}"
+
+observability_syslog_enabled: true
+observability_syslog_host: "{{ cluster_management_ip | default('127.0.0.1') }}"
+observability_syslog_port: 1515
+
+observability_manage_firewall: "{{ cluster_manage_firewall | default(true) }}"

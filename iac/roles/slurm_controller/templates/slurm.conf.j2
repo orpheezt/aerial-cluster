@@ -1,0 +1,55 @@
+ClusterName={{ slurm_cluster_name }}
+SlurmctldHost={{ slurm_controller_host }}({{ slurm_controller_ip }})
+SlurmctldPort=6817
+SlurmdPort=6818
+
+SlurmctldParameters=enable_configless
+AuthType=auth/slurm
+CredType=cred/slurm
+MetricsType=metrics/openmetrics
+
+SlurmUser=slurm
+StateSaveLocation=/var/spool/slurm/ctld
+SlurmdSpoolDir=/var/spool/slurm/d
+SlurmctldPidFile=/run/slurmctld.pid
+SlurmdPidFile=/run/slurmd.pid
+ReturnToService=2
+
+SlurmctldDebug=info
+SlurmctldSyslogDebug=info
+SlurmdDebug=info
+SlurmdSyslogDebug=info
+
+ProctrackType=proctrack/cgroup
+TaskPlugin=task/cgroup,task/affinity
+SelectType=select/cons_tres
+SelectTypeParameters=CR_Core_Memory
+SchedulerType=sched/backfill
+MpiDefault=pmix
+
+AccountingStorageType=accounting_storage/slurmdbd
+AccountingStorageHost={{ slurm_controller_host }}
+AccountingStoragePort=6819
+JobAcctGatherType=jobacct_gather/cgroup
+JobAcctGatherFrequency=30
+
+{% if slurm_compute_nodes | length > 0 %}
+{% for node in slurm_compute_nodes %}
+{% set _real_mem = node.real_memory | default(((node.memory_mb | int) * slurm_memory_alloc_ratio) | int) %}
+NodeName={{ node.name }} NodeAddr={{ node.addr | default(node.ip) }} CPUs={{ node.cpus }} RealMemory={{ _real_mem }} State=UNKNOWN
+{% endfor %}
+
+PartitionName={{ slurm_partition_name }} Nodes={{ slurm_compute_nodes | map(attribute='name') | join(',') }} Default=YES MaxTime=INFINITE State=UP
+{% else %}
+{% for host in groups[slurm_compute_group] | default([]) %}
+{% set _hv = hostvars[host] %}
+{% set _facts = _hv['ansible_facts'] | default({}) %}
+{% set _addr = _hv['ansible_host'] | default(_facts.get('default_ipv4', {}).get('address', host)) %}
+{% set _cpus = _hv['slurm_cpus'] | default(_facts.get('processor_vcpus', 1)) %}
+{% set _mem_mb = _hv['slurm_memory_mb'] | default(_facts.get('memtotal_mb', 1024)) %}
+{% set _real_mem = _hv['slurm_real_memory'] | default(((_mem_mb | int) * slurm_memory_alloc_ratio) | int) %}
+NodeName={{ host }} NodeAddr={{ _addr }} CPUs={{ _cpus }} RealMemory={{ _real_mem }} State=UNKNOWN
+{% endfor %}
+
+PartitionName={{ slurm_partition_name }} Nodes={{ (groups[slurm_compute_group] | default([])) | join(',') }} Default=YES MaxTime=INFINITE State=UP
+{% endif %}

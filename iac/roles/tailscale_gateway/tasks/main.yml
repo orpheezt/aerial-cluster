@@ -1,0 +1,69 @@
+---
+- name: Allow inbound traffic on tailscale0 in UFW
+  community.general.ufw:
+    rule: allow
+    interface: tailscale0
+    direction: in
+  when: tailscale_manage_firewall | bool
+
+- name: Install Tailscale via official install script
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -fsSL https://tailscale.com/install.sh | sh
+  args:
+    creates: /usr/bin/tailscale
+
+- name: Enable and start tailscaled
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    enabled: true
+    state: started
+
+- name: Check local Tailscale authkey file on control host
+  ansible.builtin.stat:
+    path: "{{ tailscale_authkey_file }}"
+  delegate_to: localhost
+  become: false
+  register: _ts_key_stat
+  when: tailscale_authkey | length == 0
+
+- name: Determine Tailscale auth key (var, TS_AUTHKEY env, or file)
+  ansible.builtin.set_fact:
+    _resolved_ts_authkey: >-
+      {{
+        tailscale_authkey if (tailscale_authkey | length > 0)
+        else (
+          lookup('env', 'TS_AUTHKEY') if (lookup('env', 'TS_AUTHKEY') | length > 0)
+          else (lookup('file', tailscale_authkey_file) | trim if (_ts_key_stat.stat.exists | default(false)) else '')
+        )
+      }}
+  no_log: true
+
+- name: Check current Tailscale status
+  ansible.builtin.command:
+    cmd: tailscale status --json
+  register: _ts_status_raw
+  changed_when: false
+  failed_when: false
+
+- name: Bring up Tailscale on gateway
+  ansible.builtin.command:
+    cmd: >-
+      tailscale up --ssh={{ 'true' if (tailscale_ssh_enabled | bool) else 'false' }}
+      --hostname={{ tailscale_hostname }}
+      {% if tailscale_tags | length > 0 %}--advertise-tags={{ tailscale_tags | join(',') }}{% endif %}
+      --authkey={{ _resolved_ts_authkey }}
+  when:
+    - _resolved_ts_authkey | length > 0
+    - (_ts_status_raw.rc != 0) or ((_ts_status_raw.stdout | from_json).BackendState | default('') != 'Running')
+  no_log: true
+
+- name: Remind operator to authenticate Tailscale interactively if no auth key was supplied
+  ansible.builtin.debug:
+    msg: >-
+      Tailscale is installed on {{ tailscale_hostname }}.
+      Authenticate interactively on {{ inventory_hostname }} with:
+      sudo tailscale up --ssh={{ 'true' if (tailscale_ssh_enabled | bool) else 'false' }} --hostname={{ tailscale_hostname }}
+  when:
+    - _resolved_ts_authkey | length == 0
+    - (_ts_status_raw.rc != 0) or ((_ts_status_raw.stdout | from_json).BackendState | default('') != 'Running')

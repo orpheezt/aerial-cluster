@@ -1,0 +1,49 @@
+---
+- name: Assert slurm_controller_host is configured
+  ansible.builtin.assert:
+    that:
+      - slurm_controller_host | length > 0
+    fail_msg: "slurm_controller_host must be set (or define a 'controller' inventory group)."
+
+- name: Allow cluster subnet traffic in UFW for srun stdio callbacks
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ slurm_network_cidr }}"
+  when: slurm_gateway_manage_firewall | bool
+
+- name: Install slurm-client and sackd
+  ansible.builtin.apt:
+    name:
+      - slurm-client
+      - sackd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure no stale local slurm.conf blocks configless mode on gateway
+  ansible.builtin.file:
+    path: /etc/slurm/slurm.conf
+    state: absent
+
+- name: Configure sackd systemd drop-in directory for configless mode
+  ansible.builtin.file:
+    path: /etc/systemd/system/sackd.service.d
+    state: directory
+    mode: "0755"
+
+- name: Write sackd configless override
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/sackd.service.d/override.conf
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=/usr/sbin/sackd --systemd --conf-server {{ slurm_controller_host }}:6817
+  notify: Restart sackd
+
+- name: Enable and start sackd
+  ansible.builtin.systemd_service:
+    name: sackd
+    daemon_reload: true
+    enabled: true
+    state: started

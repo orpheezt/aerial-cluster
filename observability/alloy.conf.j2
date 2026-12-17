@@ -1,0 +1,77 @@
+prometheus.remote_write "local" {
+  endpoint {
+    url = "http://127.0.0.1:9090/api/v1/write"
+  }
+}
+
+prometheus.scrape "hpc_nodes" {
+  targets = [
+{% for node in nodes %}
+    { "__address__" = "{{ node.ip }}:9100", "cluster" = "{{ cluster_name }}", "node" = "{{ node.name }}", "role" = "{{ node.role }}", "job" = "hpc-node" },
+{% endfor %}
+  ]
+  forward_to      = [prometheus.remote_write.local.receiver]
+  scrape_interval = "15s"
+}
+
+prometheus.scrape "hpc_slurm_nodes" {
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  metrics_path    = "/metrics/nodes"
+  forward_to      = [prometheus.remote_write.local.receiver]
+  scrape_interval = "15s"
+}
+
+prometheus.scrape "hpc_slurm_jobs" {
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  metrics_path    = "/metrics/jobs"
+  forward_to      = [prometheus.remote_write.local.receiver]
+  scrape_interval = "15s"
+}
+
+prometheus.scrape "hpc_slurm_partitions" {
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  metrics_path    = "/metrics/partitions"
+  forward_to      = [prometheus.remote_write.local.receiver]
+  scrape_interval = "15s"
+}
+
+prometheus.scrape "hpc_slurm_scheduler" {
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  metrics_path    = "/metrics/scheduler"
+  forward_to      = [prometheus.remote_write.local.receiver]
+  scrape_interval = "15s"
+}
+
+loki.relabel "hpc_syslog" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__syslog_message_hostname"]
+    target_label  = "node"
+  }
+  rule {
+    source_labels = ["__syslog_message_app_name"]
+    target_label  = "service_name"
+  }
+  rule {
+    source_labels = ["__syslog_message_severity"]
+    target_label  = "level"
+  }
+}
+
+loki.source.syslog "hpc_cluster" {
+  listener {
+    address       = "0.0.0.0:{{ obs.syslog_port }}"
+    protocol      = "tcp"
+    syslog_format = "rfc5424"
+    labels        = { cluster = "{{ cluster_name }}", job = "hpc-syslog" }
+  }
+  relabel_rules = loki.relabel.hpc_syslog.rules
+  forward_to    = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+}

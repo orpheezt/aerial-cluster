@@ -1,0 +1,4 @@
+---
+slurm_controller_host: "{{ (groups['controller'] | default([])) | first | default('') }}"
+slurm_network_cidr: "{{ cluster_cidr | default('10.43.0.0/24') }}"
+slurm_compute_manage_firewall: "{{ cluster_manage_firewall | default(true) }}"

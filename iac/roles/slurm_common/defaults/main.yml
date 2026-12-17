@@ -1,0 +1,4 @@
+---
+slurm_uid: 64030
+slurm_gid: 64030
+slurm_auth_key_src: "{{ cluster_state_dir | default(playbook_dir + '/.state') }}/slurm.key"

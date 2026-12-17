@@ -1,0 +1,6 @@
+---
+- name: Restart sackd
+  ansible.builtin.systemd_service:
+    name: sackd
+    daemon_reload: true
+    state: restarted

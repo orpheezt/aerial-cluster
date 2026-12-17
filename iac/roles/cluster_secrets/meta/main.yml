@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: cluster_secrets
+  description: Bootstrap control-host cluster secrets (Slurm auth key, slurmdbd password, internal admin SSH key)
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

@@ -1,0 +1,136 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ cluster_name }}-obs
+  labels:
+    app.kubernetes.io/part-of: aerial-cluster
+    clusty.cluster: {{ cluster_name }}
+spec:
+  restartPolicy: Always
+  securityContext:
+    seLinuxOptions:
+      type: spc_t
+  containers:
+    - name: prometheus
+      image: docker.io/prom/prometheus:v3.17.0
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      args:
+        - --config.file=/etc/prometheus/prometheus.yml
+        - --storage.tsdb.path=/prometheus
+        - --storage.tsdb.retention.time=30d
+        - --web.enable-remote-write-receiver
+        - --web.enable-lifecycle
+      ports:
+        - containerPort: 9090
+          hostIP: 127.0.0.1
+          hostPort: {{ obs.prometheus_port }}
+      volumeMounts:
+        - name: prom-config
+          mountPath: /etc/prometheus/prometheus.yml
+          readOnly: true
+        - name: prom-data
+          mountPath: /prometheus
+
+    - name: loki
+      image: docker.io/grafana/loki:3.7.11
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      args:
+        - -config.file=/etc/loki/local-config.yaml
+      ports:
+        - containerPort: 3100
+          hostIP: 127.0.0.1
+          hostPort: {{ obs.loki_port }}
+      volumeMounts:
+        - name: loki-config
+          mountPath: /etc/loki/local-config.yaml
+          readOnly: true
+        - name: loki-data
+          mountPath: /loki
+
+    - name: alloy
+      image: docker.io/grafana/alloy:v1.23.0
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      args:
+        - run
+        - --server.http.listen-addr=0.0.0.0:12345
+        - --storage.path=/var/lib/alloy/data
+        - /etc/alloy/config.alloy
+      ports:
+        - containerPort: 12345
+          hostIP: 127.0.0.1
+          hostPort: {{ obs.alloy_port }}
+        - containerPort: {{ obs.syslog_port }}
+          hostPort: {{ obs.syslog_port }}
+      volumeMounts:
+        - name: alloy-config
+          mountPath: /etc/alloy/config.alloy
+          readOnly: true
+        - name: alloy-data
+          mountPath: /var/lib/alloy/data
+
+    - name: grafana
+      image: docker.io/grafana/grafana:13.4.0
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      env:
+        - name: GF_SECURITY_ADMIN_USER
+          value: admin
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          value: "{{ grafana_password }}"
+        - name: GF_SERVER_ROOT_URL
+          value: "{{ obs.grafana_root_url }}"
+        - name: GF_USERS_ALLOW_SIGN_UP
+          value: "false"
+        - name: GF_PUBLIC_DASHBOARDS_ENABLED
+          value: "true"
+      ports:
+        - containerPort: 3000
+          hostIP: 127.0.0.1
+          hostPort: {{ obs.grafana_port }}
+      volumeMounts:
+        - name: grafana-provisioning
+          mountPath: /etc/grafana/provisioning
+          readOnly: true
+        - name: grafana-data
+          mountPath: /var/lib/grafana
+
+  volumes:
+    - name: prom-config
+      hostPath:
+        path: {{ obs_dir }}/prometheus.yml
+        type: File
+    - name: prom-data
+      hostPath:
+        path: {{ obs_data_dir }}/prometheus
+        type: DirectoryOrCreate
+    - name: loki-config
+      hostPath:
+        path: {{ obs_dir }}/loki-config.yaml
+        type: File
+    - name: loki-data
+      hostPath:
+        path: {{ obs_data_dir }}/loki
+        type: DirectoryOrCreate
+    - name: alloy-config
+      hostPath:
+        path: {{ alloy_config_file }}
+        type: File
+    - name: alloy-data
+      hostPath:
+        path: {{ obs_data_dir }}/alloy
+        type: DirectoryOrCreate
+    - name: grafana-provisioning
+      hostPath:
+        path: {{ obs_dir }}/grafana/provisioning
+        type: Directory
+    - name: grafana-data
+      hostPath:
+        path: {{ obs_data_dir }}/grafana
+        type: DirectoryOrCreate

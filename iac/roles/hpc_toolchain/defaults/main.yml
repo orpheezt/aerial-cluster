@@ -1,0 +1,18 @@
+---
+hpc_toolchain_install_packages: true
+hpc_toolchain_deploy_shared: false
+hpc_toolchain_admin_user: "{{ cluster_admin_user | default('hpc') }}"
+hpc_toolchain_mpi_cidr: "{{ cluster_cidr | default('') }}"
+hpc_toolchain_example_nodes: "{{ (groups['compute'] | default([])) | length | default(1, true) }}"
+hpc_toolchain_install_uv: true
+
+hpc_toolchain_packages:
+  - lmod
+  - gcc
+  - g++
+  - gfortran
+  - build-essential
+  - openmpi-bin
+  - libopenmpi-dev
+  - libpmix-dev
+  - python3-venv

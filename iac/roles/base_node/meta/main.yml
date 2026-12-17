@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: base_node
+  description: Configure /etc/hosts, base packages, time synchronization, and unattended security upgrades
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

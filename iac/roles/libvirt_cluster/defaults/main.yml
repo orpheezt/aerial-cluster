@@ -1,0 +1,26 @@
+---
+libvirt_cluster_state: present
+libvirt_cluster_name: "{{ cluster_name | default('aerial') }}"
+libvirt_cluster_domain: "{{ cluster_domain | default('aerial.internal') }}"
+libvirt_cluster_admin_user: "{{ cluster_admin_user | default('hpc') }}"
+libvirt_cluster_admin_uid: "{{ cluster_admin_uid | default(2000) }}"
+libvirt_cluster_state_dir: "{{ cluster_state_dir | default(playbook_dir + '/.state') }}"
+
+libvirt_cluster_uri: qemu:///system
+libvirt_cluster_pool_name: "{{ libvirt_cluster_name }}-pool"
+libvirt_cluster_pool_path: "/var/lib/libvirt/images/{{ libvirt_cluster_name }}-cluster"
+libvirt_cluster_base_image_src: /var/lib/libvirt/images/ubuntu-24.04-server-cloudimg-amd64.img
+libvirt_cluster_base_vol_name: resolute-base.qcow2
+libvirt_cluster_osinfo: ubuntu24.04
+libvirt_cluster_ssh_wait_timeout: 180
+
+libvirt_cluster_network:
+  name: "{{ libvirt_cluster_name }}-net"
+  bridge: "virbr-{{ libvirt_cluster_name }}"
+  gateway: 10.43.0.1
+  netmask: 255.255.255.0
+  cidr: "{{ cluster_cidr | default('10.43.0.0/24') }}"
+  dhcp_start: 10.43.0.100
+  dhcp_end: 10.43.0.200
+
+libvirt_cluster_nodes: []

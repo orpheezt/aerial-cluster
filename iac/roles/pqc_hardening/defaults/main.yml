@@ -1,0 +1,10 @@
+---
+pqc_sysctl_enabled: true
+pqc_openssl_enabled: true
+pqc_openssl_groups: "X25519MLKEM768:SecP384r1MLKEM1024:X25519:P-256"
+
+pqc_ssh_enabled: true
+pqc_ssh_allow_tcp_forwarding: false
+pqc_ssh_internal_host_patterns:
+  - "{{ cluster_name | default('aerial') }}-*"
+  - "*.{{ cluster_domain | default('aerial.internal') }}"

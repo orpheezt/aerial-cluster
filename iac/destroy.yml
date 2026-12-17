@@ -1,0 +1,8 @@
+---
+- name: Destroy HPC cluster VMs, overlay disks, and virtual network
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - role: libvirt_cluster
+      vars:
+        libvirt_cluster_state: absent

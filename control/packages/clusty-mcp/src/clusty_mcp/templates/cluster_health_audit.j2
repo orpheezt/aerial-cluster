@@ -1,0 +1,7 @@
+Perform an operational health audit of aerial-cluster covering the last {{ hours }} hours.
+
+Steps:
+1. Call `cluster_status` and read `aerial://config` to verify all VMs are running, Tailscale is connected, and Prometheus/Loki/Grafana are ready.
+2. Call `slurm_info`, `slurm_queue`, and `slurm_accounting(hours={{ hours }})` to spot drained/down nodes, stuck pending jobs, or elevated failure/OOM rates.
+3. Call `cluster_users` to review user `MaxTRES`/`MaxJobs` quotas and active job utilization.
+4. Summarize findings under: Healthy, Warnings, and Recommended Actions.

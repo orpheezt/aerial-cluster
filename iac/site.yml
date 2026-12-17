@@ -1,0 +1,84 @@
+---
+- name: Prepare cluster secrets on control host
+  hosts: localhost
+  gather_facts: false
+  tags: [always, secrets]
+  roles:
+    - role: cluster_secrets
+
+- name: Configure base OS, NIST PQC hardening, firewall, Slurm auth, and observability agents
+  hosts: cluster
+  gather_facts: true
+  vars:
+    _gateway_host: "{{ (groups['gateway'] | default([])) | first | default('') }}"
+    _gateway_ip: >-
+      {{
+        hostvars[_gateway_host]['ansible_host']
+        | default((hostvars[_gateway_host]['ansible_facts'] | default({})).get('default_ipv4', {}).get('address', ''))
+        if (_gateway_host | length > 0) else ''
+      }}
+    _mgmt_ssh_rule: >-
+      {{
+        [{'from_ip': cluster_management_ip, 'port': '22', 'proto': 'tcp', 'comment': 'Management SSH'}]
+        if ((cluster_management_ip | default('')) | length > 0) else []
+      }}
+    _gateway_ssh_rule: >-
+      {{
+        [{'from_ip': _gateway_ip, 'port': '22', 'proto': 'tcp', 'comment': 'Gateway SSH'}]
+        if ((_gateway_ip | length > 0) and (inventory_hostname not in (groups['gateway'] | default([])))) else []
+      }}
+  roles:
+    - role: base_node
+      tags: [base]
+    - role: pqc_hardening
+      tags: [base, security, pqc]
+    - role: firewall_ufw
+      vars:
+        firewall_ufw_rules: "{{ cluster_ufw_rules | default(_mgmt_ssh_rule + _gateway_ssh_rule) }}"
+      tags: [base, security, firewall]
+    - role: slurm_common
+      tags: [base, slurm]
+    - role: observability_agent
+      tags: [base, observability]
+
+- name: Configure HPC controller (NFSv4.2, shared toolchain assets, MariaDB, slurmdbd, slurmctld)
+  hosts: controller
+  gather_facts: true
+  roles:
+    - role: nfs_server
+      tags: [controller, nfs]
+    - role: hpc_toolchain
+      vars:
+        hpc_toolchain_install_packages: false
+        hpc_toolchain_deploy_shared: true
+      tags: [controller, toolchain]
+    - role: slurm_controller
+      tags: [controller, slurm]
+
+- name: Mount NFSv4.2 shares and install research toolchain
+  hosts: gateway,compute
+  gather_facts: true
+  roles:
+    - role: nfs_client
+      tags: [nfs]
+    - role: hpc_toolchain
+      vars:
+        hpc_toolchain_install_packages: true
+        hpc_toolchain_deploy_shared: false
+      tags: [toolchain]
+
+- name: Configure Slurm compute nodes (configless slurmd)
+  hosts: compute
+  gather_facts: true
+  roles:
+    - role: slurm_compute
+      tags: [compute, slurm]
+
+- name: Configure HPC gateway (configless sackd, Slurm CLI, Tailscale)
+  hosts: gateway
+  gather_facts: true
+  roles:
+    - role: slurm_gateway
+      tags: [gateway, slurm]
+    - role: tailscale_gateway
+      tags: [gateway, tailscale]

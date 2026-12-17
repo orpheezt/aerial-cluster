@@ -1,0 +1,7 @@
+Diagnose Slurm job {{ job_id }} on aerial-cluster.
+
+Steps:
+1. Call `inspect_job(job_id='{{ job_id }}')` to retrieve accounting records and the stdout/stderr tail.
+2. Call `slurm_accounting(job_id='{{ job_id }}')` to inspect `State`, `ExitCode`, `AllocCPUS`, `MaxRSS`, `Elapsed`, and `NodeList`.
+3. Identify the root cause (e.g. `OUT_OF_MEMORY` / exit 125 or 137, `TIMEOUT`, missing Lmod init, missing `--mpi=pmix`, or files in `/tmp`).
+4. Propose a concrete fix to the `#SBATCH` directives or command and validate any updated script with `validate_sbatch`.

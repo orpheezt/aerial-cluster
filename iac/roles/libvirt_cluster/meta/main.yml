@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: libvirt_cluster
+  description: Provision or destroy libvirt VMs, NAT network, and cloud-init config for an HPC cluster
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

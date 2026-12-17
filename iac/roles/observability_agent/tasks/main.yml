@@ -1,0 +1,41 @@
+---
+- name: Install observability agent packages
+  ansible.builtin.apt:
+    name:
+      - rsyslog
+      - prometheus-node-exporter
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure rsyslog RFC 5424 forwarding to Alloy -> Loki
+  ansible.builtin.template:
+    src: rsyslog-hpc.conf.j2
+    dest: /etc/rsyslog.d/90-hpc-loki.conf
+    mode: "0644"
+  when: observability_syslog_enabled | bool
+  notify: Restart rsyslog
+
+- name: Remove rsyslog forwarding when observability is disabled
+  ansible.builtin.file:
+    path: /etc/rsyslog.d/90-hpc-loki.conf
+    state: absent
+  when: not (observability_syslog_enabled | bool)
+  notify: Restart rsyslog
+
+- name: Ensure prometheus-node-exporter is enabled and running
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    enabled: "{{ observability_node_exporter_enabled | bool }}"
+    state: "{{ 'started' if (observability_node_exporter_enabled | bool) else 'stopped' }}"
+
+- name: Allow Prometheus/Alloy scrape of node-exporter in UFW
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ observability_scrape_from_ip }}"
+    port: "{{ observability_node_exporter_port | string }}"
+    proto: tcp
+  when:
+    - observability_manage_firewall | bool
+    - observability_node_exporter_enabled | bool
+    - observability_scrape_from_ip | length > 0

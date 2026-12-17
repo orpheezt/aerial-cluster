@@ -1,0 +1,19 @@
+---
+- name: Provision HPC cluster VMs with libvirt and cloud-init
+  hosts: localhost
+  gather_facts: true
+  roles:
+    - role: libvirt_cluster
+      vars:
+        libvirt_cluster_state: present
+
+- name: Wait for cloud-init completion on all cluster VMs
+  hosts: cluster
+  gather_facts: false
+  tasks:
+    - name: Wait for cloud-init to finish
+      ansible.builtin.command:
+        cmd: cloud-init status --wait
+      register: _ci_status
+      changed_when: false
+      failed_when: _ci_status.rc not in [0, 2]

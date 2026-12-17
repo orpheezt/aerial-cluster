@@ -1,0 +1,12 @@
+help([[Loads the system OpenMPI toolchain configured for Slurm PMIx execution.]])
+whatis("Name: OpenMPI")
+whatis("Version: system")
+whatis("Category: mpi, runtime")
+whatis("Description: System OpenMPI with PMIx support for Slurm")
+
+{% if hpc_toolchain_mpi_cidr | length > 0 %}
+setenv("OMPI_MCA_btl_tcp_if_include", "{{ hpc_toolchain_mpi_cidr }}")
+setenv("PMIX_MCA_ptl_base_if_include", "{{ hpc_toolchain_mpi_cidr }}")
+{% endif %}
+prepend_path("PATH", "/usr/bin")
+prepend_path("LD_LIBRARY_PATH", "/usr/lib/x86_64-linux-gnu/openmpi/lib")

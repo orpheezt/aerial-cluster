@@ -1,0 +1,50 @@
+---
+- name: Destroy and undefine cluster VMs
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if virsh -c "{{ libvirt_cluster_uri }}" dominfo "{{ item.name }}" >/dev/null 2>&1; then
+      virsh -c "{{ libvirt_cluster_uri }}" destroy "{{ item.name }}" >/dev/null 2>&1 || true
+      virsh -c "{{ libvirt_cluster_uri }}" undefine "{{ item.name }}" --nvram >/dev/null 2>&1 || \
+        virsh -c "{{ libvirt_cluster_uri }}" undefine "{{ item.name }}"
+      echo "removed"
+    fi
+  args:
+    executable: /bin/bash
+  loop: "{{ libvirt_cluster_nodes }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: _libvirt_vm_rm
+  changed_when: "'removed' in _libvirt_vm_rm.stdout"
+
+- name: Delete per-VM qcow2 overlay volumes (preserving base image)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if virsh -c "{{ libvirt_cluster_uri }}" vol-info --pool "{{ libvirt_cluster_pool_name }}" "{{ item.name }}.qcow2" >/dev/null 2>&1; then
+      virsh -c "{{ libvirt_cluster_uri }}" vol-delete --pool "{{ libvirt_cluster_pool_name }}" "{{ item.name }}.qcow2"
+      echo "deleted"
+    fi
+  args:
+    executable: /bin/bash
+  loop: "{{ libvirt_cluster_nodes }}"
+  loop_control:
+    label: "{{ item.name }}.qcow2"
+  register: _libvirt_vol_rm
+  changed_when: "'deleted' in _libvirt_vol_rm.stdout"
+
+- name: Destroy and undefine libvirt network
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if virsh -c "{{ libvirt_cluster_uri }}" net-info "{{ libvirt_cluster_network.name }}" >/dev/null 2>&1; then
+      virsh -c "{{ libvirt_cluster_uri }}" net-destroy "{{ libvirt_cluster_network.name }}" >/dev/null 2>&1 || true
+      virsh -c "{{ libvirt_cluster_uri }}" net-undefine "{{ libvirt_cluster_network.name }}"
+      echo "removed"
+    fi
+  args:
+    executable: /bin/bash
+  register: _libvirt_net_rm
+  changed_when: "'removed' in _libvirt_net_rm.stdout"
+
+- name: Clean generated cloud-init state
+  ansible.builtin.file:
+    path: "{{ libvirt_cluster_state_dir }}/cloud-init"
+    state: absent

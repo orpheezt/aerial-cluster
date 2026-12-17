@@ -1,0 +1,41 @@
+---
+- name: Populate /etc/hosts with cluster nodes
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED HPC CLUSTER"
+    block: |
+      {% if base_node_hosts_entries | length > 0 %}
+      {% for entry in base_node_hosts_entries %}
+      {{ entry.ip }} {{ entry.name }} {{ entry.name }}.{{ base_node_domain }}
+      {% endfor %}
+      {% else %}
+      {% for host in groups[base_node_cluster_group] | default([]) %}
+      {% set host_ip = hostvars[host]['ansible_host'] | default((hostvars[host]['ansible_facts'] | default({})).get('default_ipv4', {}).get('address', '')) %}
+      {% if host_ip | length > 0 %}
+      {{ host_ip }} {{ host }} {{ host }}.{{ base_node_domain }}
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+  when: base_node_manage_hosts_file | bool
+
+- name: Install base system packages
+  ansible.builtin.apt:
+    name: "{{ base_node_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable time synchronization
+  ansible.builtin.systemd_service:
+    name: systemd-timesyncd
+    enabled: true
+    state: started
+
+- name: Enable unattended security upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  when: base_node_unattended_upgrades | bool

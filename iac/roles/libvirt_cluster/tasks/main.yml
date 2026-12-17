@@ -1,0 +1,14 @@
+---
+- name: Validate libvirt_cluster_state
+  ansible.builtin.assert:
+    that:
+      - libvirt_cluster_state in ['present', 'absent']
+    fail_msg: "libvirt_cluster_state must be 'present' or 'absent', got '{{ libvirt_cluster_state }}'"
+
+- name: Provision libvirt cluster resources
+  ansible.builtin.include_tasks: provision.yml
+  when: libvirt_cluster_state == 'present'
+
+- name: Destroy libvirt cluster resources
+  ansible.builtin.include_tasks: destroy.yml
+  when: libvirt_cluster_state == 'absent'

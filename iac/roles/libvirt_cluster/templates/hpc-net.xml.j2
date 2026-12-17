@@ -1,0 +1,26 @@
+{% set _ctrl_host = (libvirt_cluster_nodes | selectattr('role', 'equalto', 'controller') | map(attribute='name') | first | default('')) %}
+<network>
+  <name>{{ libvirt_cluster_network.name }}</name>
+  <forward mode='nat'/>
+  <bridge name='{{ libvirt_cluster_network.bridge }}' stp='on' delay='0'/>
+  <domain name='{{ libvirt_cluster_domain }}' localOnly='yes'/>
+  <dns>
+{% if _ctrl_host | length > 0 %}
+    <srv service='slurmctld' protocol='tcp' domain='{{ libvirt_cluster_domain }}' target='{{ _ctrl_host }}.{{ libvirt_cluster_domain }}' port='6817' priority='0' weight='100'/>
+{% endif %}
+{% for node in libvirt_cluster_nodes %}
+    <host ip='{{ node.ip }}'>
+      <hostname>{{ node.name }}</hostname>
+      <hostname>{{ node.name }}.{{ libvirt_cluster_domain }}</hostname>
+    </host>
+{% endfor %}
+  </dns>
+  <ip address='{{ libvirt_cluster_network.gateway }}' netmask='{{ libvirt_cluster_network.netmask }}'>
+    <dhcp>
+      <range start='{{ libvirt_cluster_network.dhcp_start }}' end='{{ libvirt_cluster_network.dhcp_end }}'/>
+{% for node in libvirt_cluster_nodes %}
+      <host mac='{{ node.mac }}' name='{{ node.name }}' ip='{{ node.ip }}'/>
+{% endfor %}
+    </dhcp>
+  </ip>
+</network>

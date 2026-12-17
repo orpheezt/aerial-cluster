@@ -1,0 +1,6 @@
+---
+nfs_client_server_host: "{{ (groups['controller'] | default([])) | first | default('') }}"
+nfs_client_mounts:
+  - /shared
+  - /home
+nfs_client_mount_opts: "vers=4.2,defaults,_netdev,noatime"

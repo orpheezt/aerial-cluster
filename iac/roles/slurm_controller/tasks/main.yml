@@ -1,0 +1,162 @@
+---
+- name: Resolve slurmdbd database password
+  ansible.builtin.set_fact:
+    _slurm_db_password: >-
+      {{
+        slurm_db_password
+        if (slurm_db_password | length > 0)
+        else (lookup('file', slurm_db_password_file) | trim)
+      }}
+  no_log: true
+
+- name: Gather hardware facts from compute hosts when CPU/memory hostvars are not provided
+  ansible.builtin.setup:
+    gather_subset:
+      - hardware
+      - network
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  loop: "{{ groups[slurm_compute_group] | default([]) }}"
+  when:
+    - slurm_compute_nodes | length == 0
+    - >-
+      (hostvars[item]['slurm_cpus'] is not defined)
+      or (hostvars[item]['slurm_real_memory'] is not defined and hostvars[item]['slurm_memory_mb'] is not defined)
+    - (hostvars[item]['ansible_facts'] | default({})).get('processor_vcpus') is not defined
+
+- name: Configure UFW rules for Slurm controller (slurmctld, OpenMetrics, slurmdbd)
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ slurm_network_cidr }}"
+    port: "{{ item }}"
+    proto: tcp
+  loop:
+    - "6817"
+    - "6819"
+  when: slurm_controller_manage_firewall | bool
+
+- name: Install MariaDB and Slurm controller packages
+  ansible.builtin.apt:
+    name:
+      - mariadb-server
+      - python3-pymysql
+      - slurmdbd
+      - slurmctld
+      - slurm-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure MariaDB tuning for Slurm accounting (localhost only)
+  ansible.builtin.copy:
+    dest: /etc/mysql/mariadb.conf.d/99-slurm.cnf
+    mode: "0644"
+    content: |
+      [mysqld]
+      bind-address = 127.0.0.1
+      innodb_buffer_pool_size = 256M
+      innodb_lock_wait_timeout = 900
+      max_allowed_packet = 16M
+  notify: Restart mariadb
+
+- name: Ensure MariaDB is enabled and running
+  ansible.builtin.systemd_service:
+    name: mariadb
+    enabled: true
+    state: started
+
+- name: Flush handlers before MariaDB DB/user setup
+  ansible.builtin.meta: flush_handlers
+
+- name: Create Slurm accounting database and user in MariaDB
+  ansible.builtin.shell: |
+    set -euo pipefail
+    mariadb -u root <<'SQL'
+    CREATE DATABASE IF NOT EXISTS `{{ slurm_db_name }}`;
+    CREATE USER IF NOT EXISTS '{{ slurm_db_user }}'@'localhost' IDENTIFIED BY '{{ _slurm_db_password }}';
+    CREATE USER IF NOT EXISTS '{{ slurm_db_user }}'@'127.0.0.1' IDENTIFIED BY '{{ _slurm_db_password }}';
+    ALTER USER '{{ slurm_db_user }}'@'localhost' IDENTIFIED BY '{{ _slurm_db_password }}';
+    ALTER USER '{{ slurm_db_user }}'@'127.0.0.1' IDENTIFIED BY '{{ _slurm_db_password }}';
+    GRANT ALL PRIVILEGES ON `{{ slurm_db_name }}`.* TO '{{ slurm_db_user }}'@'localhost';
+    GRANT ALL PRIVILEGES ON `{{ slurm_db_name }}`.* TO '{{ slurm_db_user }}'@'127.0.0.1';
+    FLUSH PRIVILEGES;
+    SQL
+  args:
+    executable: /bin/bash
+  changed_when: false
+  no_log: true
+
+- name: Ensure Slurm spool and log directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+  loop:
+    - /var/spool/slurm/ctld
+    - /var/log/slurm
+
+- name: Deploy /etc/slurm/slurmdbd.conf
+  ansible.builtin.template:
+    src: slurmdbd.conf.j2
+    dest: /etc/slurm/slurmdbd.conf
+    owner: slurm
+    group: slurm
+    mode: "0600"
+  notify: Restart slurmdbd
+
+- name: Deploy /etc/slurm/slurm.conf and /etc/slurm/cgroup.conf (single source of truth)
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: slurm
+    group: slurm
+    mode: "0644"
+  loop:
+    - { src: slurm.conf.j2, dest: /etc/slurm/slurm.conf }
+    - { src: cgroup.conf.j2, dest: /etc/slurm/cgroup.conf }
+  notify: Restart slurmctld
+
+- name: Enable and start slurmdbd
+  ansible.builtin.systemd_service:
+    name: slurmdbd
+    enabled: true
+    state: started
+
+- name: Wait for slurmdbd port 6819
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 6819
+    timeout: 30
+
+- name: Register cluster in slurmdbd (idempotent)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if ! sacctmgr -n list cluster format=Cluster | grep -qx "{{ slurm_cluster_name }}"; then
+      sacctmgr -i add cluster "{{ slurm_cluster_name }}"
+      echo "added"
+    fi
+  args:
+    executable: /bin/bash
+  register: _slurm_cluster_reg
+  changed_when: "'added' in _slurm_cluster_reg.stdout"
+
+- name: Enable and start slurmctld
+  ansible.builtin.systemd_service:
+    name: slurmctld
+    enabled: true
+    state: started
+
+- name: Register default account and admin user in slurmdbd (idempotent)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if ! sacctmgr -n list account format=Account | grep -qx "{{ slurm_default_account }}"; then
+      sacctmgr -i add account "{{ slurm_default_account }}" Description="Research HPC" Organization="{{ slurm_cluster_name }}"
+    fi
+    if ! sacctmgr -n list user format=User | grep -qx "{{ slurm_admin_user }}"; then
+      sacctmgr -i add user "{{ slurm_admin_user }}" DefaultAccount="{{ slurm_default_account }}"
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false

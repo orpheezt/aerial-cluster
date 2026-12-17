@@ -1,0 +1,14 @@
+[project]
+name = "clusty-core"
+version = "0.1.0"
+description = "Core configuration, IaC rendering, libvirt, Slurm, observability, user, and Grafana library for aerial-cluster"
+requires-python = ">=3.15"
+dependencies = [
+    "jinja2>=3.1.6",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.16"]
+build-backend = "uv_build"

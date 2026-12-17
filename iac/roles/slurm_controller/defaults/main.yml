@@ -1,0 +1,25 @@
+---
+slurm_cluster_name: "{{ cluster_name | default('aerial') }}"
+slurm_controller_host: "{{ (groups['controller'] | default([inventory_hostname])) | first }}"
+slurm_controller_ip: >-
+  {{
+    hostvars[slurm_controller_host]['ansible_host']
+    | default((ansible_facts | default({})).get('default_ipv4', {}).get('address', '127.0.0.1'))
+  }}
+
+slurm_partition_name: compute
+slurm_db_name: slurm_acct_db
+slurm_db_user: slurm
+# Provide slurm_db_password directly (e.g. Vault/SOPS) or leave empty to read slurm_db_password_file.
+slurm_db_password: ""
+slurm_db_password_file: "{{ cluster_state_dir | default(playbook_dir + '/.state') }}/slurmdbd.pass"
+
+slurm_admin_user: "{{ cluster_admin_user | default('hpc') }}"
+slurm_default_account: research
+slurm_compute_group: compute
+# Optional explicit list of {name, addr, cpus, memory_mb|real_memory}; empty derives from inventory.
+slurm_compute_nodes: []
+slurm_memory_alloc_ratio: 0.85
+
+slurm_network_cidr: "{{ cluster_cidr | default('10.43.0.0/24') }}"
+slurm_controller_manage_firewall: "{{ cluster_manage_firewall | default(true) }}"

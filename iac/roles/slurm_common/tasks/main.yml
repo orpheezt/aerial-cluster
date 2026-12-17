@@ -1,0 +1,32 @@
+---
+- name: Ensure consistent slurm group across all nodes
+  ansible.builtin.group:
+    name: slurm
+    gid: "{{ slurm_gid }}"
+    system: true
+
+- name: Ensure consistent slurm user across all nodes
+  ansible.builtin.user:
+    name: slurm
+    uid: "{{ slurm_uid }}"
+    group: slurm
+    home: /nonexistent
+    shell: /usr/sbin/nologin
+    create_home: false
+    system: true
+
+- name: Ensure /etc/slurm directory exists
+  ansible.builtin.file:
+    path: /etc/slurm
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+
+- name: Distribute 256-bit auth/slurm shared key
+  ansible.builtin.copy:
+    src: "{{ slurm_auth_key_src }}"
+    dest: /etc/slurm/slurm.key
+    owner: slurm
+    group: slurm
+    mode: "0600"

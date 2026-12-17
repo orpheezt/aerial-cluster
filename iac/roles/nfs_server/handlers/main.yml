@@ -1,0 +1,10 @@
+---
+- name: Restart nfs-server
+  ansible.builtin.systemd_service:
+    name: nfs-server
+    state: restarted
+
+- name: Reload nfs exports
+  ansible.builtin.command:
+    cmd: exportfs -ra
+  changed_when: false

@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: nfs_client
+  description: Mount NFSv4.2 shared filesystems on cluster nodes
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

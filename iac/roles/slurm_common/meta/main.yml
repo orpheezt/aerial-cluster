@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: slurm_common
+  description: Ensure consistent slurm UID/GID and distribute the 256-bit auth/slurm shared key
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

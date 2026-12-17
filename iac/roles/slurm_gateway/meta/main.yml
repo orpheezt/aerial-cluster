@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: slurm_gateway
+  description: Configure configless sackd and Slurm CLI on login/gateway nodes
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

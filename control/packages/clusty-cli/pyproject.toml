@@ -1,0 +1,23 @@
+[project]
+name = "clusty-cli"
+version = "0.1.0"
+description = "Typer + Rich CLI for aerial-cluster"
+requires-python = ">=3.15"
+dependencies = [
+    "clusty-core",
+    "clusty-mcp",
+    "rich>=15.0.0",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+clusty = "clusty_cli.app:app"
+clusty-mcp = "clusty_mcp.server:main"
+
+[tool.uv.sources]
+clusty-core = { workspace = true }
+clusty-mcp = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.16"]
+build-backend = "uv_build"

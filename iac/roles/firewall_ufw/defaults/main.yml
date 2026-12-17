@@ -1,0 +1,7 @@
+---
+firewall_ufw_manage: "{{ cluster_manage_firewall | default(true) }}"
+firewall_ufw_default_incoming: deny
+firewall_ufw_default_outgoing: allow
+firewall_ufw_enabled: true
+firewall_ufw_allow_ssh_fallback: true
+firewall_ufw_rules: []

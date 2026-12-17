@@ -1,0 +1,8 @@
+---
+cluster_secrets_dir: "{{ cluster_state_dir | default(playbook_dir + '/.state') }}"
+cluster_secrets_cluster_name: "{{ cluster_name | default('aerial') }}"
+cluster_secrets_admin_user: "{{ cluster_admin_user | default('hpc') }}"
+
+cluster_secrets_generate_slurm_key: true
+cluster_secrets_generate_db_password: true
+cluster_secrets_generate_internal_ssh_key: true

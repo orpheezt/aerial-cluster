@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: observability_agent
+  description: Configure prometheus-node-exporter and rsyslog RFC 5424 forwarding to Alloy/Loki
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

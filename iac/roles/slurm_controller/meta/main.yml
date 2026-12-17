@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: slurm_controller
+  description: Configure MariaDB, slurmdbd, and slurmctld (configless + OpenMetrics) on the Slurm controller
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

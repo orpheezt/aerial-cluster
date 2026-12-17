@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: firewall_ufw
+  description: Configure UFW default policies and declarative firewall rules
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

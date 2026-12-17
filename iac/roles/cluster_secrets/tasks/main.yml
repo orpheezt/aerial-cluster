@@ -1,0 +1,33 @@
+---
+- name: Ensure local secrets directory exists
+  ansible.builtin.file:
+    path: "{{ cluster_secrets_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Generate 256-bit auth/slurm shared key (NIST PQ-safe symmetric)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    dd if=/dev/urandom of="{{ cluster_secrets_dir }}/slurm.key" bs=1 count=32 status=none
+    chmod 0600 "{{ cluster_secrets_dir }}/slurm.key"
+  args:
+    creates: "{{ cluster_secrets_dir }}/slurm.key"
+  when: cluster_secrets_generate_slurm_key | bool
+
+- name: Generate slurmdbd MariaDB password
+  ansible.builtin.shell: |
+    set -euo pipefail
+    openssl rand -hex 24 > "{{ cluster_secrets_dir }}/slurmdbd.pass"
+    chmod 0600 "{{ cluster_secrets_dir }}/slurmdbd.pass"
+  args:
+    creates: "{{ cluster_secrets_dir }}/slurmdbd.pass"
+  when: cluster_secrets_generate_db_password | bool
+
+- name: Generate internal cluster SSH keypair for admin user
+  ansible.builtin.command:
+    cmd: >-
+      ssh-keygen -t ed25519 -N ''
+      -C '{{ cluster_secrets_admin_user }}@{{ cluster_secrets_cluster_name }}'
+      -f '{{ cluster_secrets_dir }}/hpc_internal_ed25519'
+    creates: "{{ cluster_secrets_dir }}/hpc_internal_ed25519"
+  when: cluster_secrets_generate_internal_ssh_key | bool

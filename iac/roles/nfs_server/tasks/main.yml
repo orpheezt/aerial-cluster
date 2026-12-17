@@ -1,0 +1,81 @@
+---
+- name: Allow NFSv4.2 in UFW
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ nfs_server_export_cidr }}"
+    port: "2049"
+    proto: tcp
+  when: nfs_server_manage_firewall | bool
+
+- name: Install NFSv4.2 server package
+  ansible.builtin.apt:
+    name:
+      - nfs-kernel-server
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create shared NFS directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ nfs_server_shared_dirs }}"
+
+- name: Configure admin internal cluster SSH keypair in shared /home
+  when: nfs_server_manage_internal_ssh_key | bool
+  block:
+    - name: Ensure admin .ssh directory exists in /home
+      ansible.builtin.file:
+        path: "/home/{{ nfs_server_admin_user }}/.ssh"
+        state: directory
+        owner: "{{ nfs_server_admin_user }}"
+        group: "{{ nfs_server_admin_user }}"
+        mode: "0700"
+
+    - name: Install internal cluster SSH keypair in shared /home
+      ansible.builtin.copy:
+        src: "{{ nfs_server_internal_ssh_key_src }}"
+        dest: "/home/{{ nfs_server_admin_user }}/.ssh/id_ed25519"
+        owner: "{{ nfs_server_admin_user }}"
+        group: "{{ nfs_server_admin_user }}"
+        mode: "0600"
+
+    - name: Authorize internal cluster SSH key in shared /home
+      ansible.posix.authorized_key:
+        user: "{{ nfs_server_admin_user }}"
+        key: "{{ lookup('file', nfs_server_internal_ssh_key_src + '.pub') }}"
+        state: present
+
+- name: Enforce NFSv4.2-only in /etc/nfs.conf.d
+  ansible.builtin.copy:
+    dest: /etc/nfs.conf.d/99-hpc-v4only.conf
+    mode: "0644"
+    content: |
+      [nfsd]
+      vers2=n
+      vers3=n
+      vers4=y
+      vers4.0=n
+      vers4.1=n
+      vers4.2=y
+      udp=n
+      tcp=y
+  notify: Restart nfs-server
+
+- name: Configure /etc/exports for /shared and /home
+  ansible.builtin.copy:
+    dest: /etc/exports
+    mode: "0644"
+    content: |
+      /shared {{ nfs_server_export_cidr }}(rw,sync,no_subtree_check,no_root_squash)
+      /home   {{ nfs_server_export_cidr }}(rw,sync,no_subtree_check,no_root_squash)
+  notify: Reload nfs exports
+
+- name: Ensure nfs-server is enabled and running
+  ansible.builtin.systemd_service:
+    name: nfs-server
+    enabled: true
+    state: started

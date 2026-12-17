@@ -1,0 +1,10 @@
+help([[Loads the system GCC/G++/GFortran compiler suite.]])
+whatis("Name: GCC")
+whatis("Version: system")
+whatis("Category: compiler")
+whatis("Description: System GNU Compiler Collection (gcc, g++, gfortran)")
+
+setenv("CC", "gcc")
+setenv("CXX", "g++")
+setenv("FC", "gfortran")
+prepend_path("PATH", "/usr/bin")

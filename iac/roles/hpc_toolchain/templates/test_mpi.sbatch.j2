@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=hello_mpi
+#SBATCH --nodes={{ [hpc_toolchain_example_nodes | int, 1] | max }}
+#SBATCH --ntasks-per-node=2
+#SBATCH --time=00:05:00
+#SBATCH --output=/shared/examples/hello_mpi.out
+
+set -euo pipefail
+source /etc/profile.d/lmod.sh
+source /etc/profile.d/z99-hpc-lmod.sh
+module load gcc openmpi
+
+srun --mpi=pmix /shared/examples/hello_mpi

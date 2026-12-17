@@ -1,0 +1,13 @@
+Write a Slurm batch script for cluster '{{ cluster_name }}' (partition '{{ partition }}') to run: {{ workload }}.
+
+Cluster compute limits:
+- Max compute nodes: {{ compute.count }}
+- vCPUs per node: {{ compute.vcpus }}
+- Allocatable RAM per node: {{ alloc_mem_mb }} MB (85% of {{ compute.memory_mb }} MB)
+- Target nodes: {{ nodes }}, walltime: {{ runtime }}
+
+Requirements:
+1. Check available software via `list_modules` (or `aerial://modules`) and node availability via `slurm_info`.
+2. Stage files and `--output` logs under `/shared/workspaces/%u/` (never `/tmp`), and source `/etc/profile.d/lmod.sh` + `/etc/profile.d/z99-hpc-lmod.sh` before `module load`.
+3. Use `srun --mpi=pmix` for MPI workloads.
+4. Validate the finished script with `validate_sbatch` before offering to submit it with `submit_job`.

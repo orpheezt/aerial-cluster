@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: nfs_server
+  description: Configure NFSv4.2-only server exporting /shared and /home for an HPC cluster
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

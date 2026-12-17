@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: pqc_hardening
+  description: Apply kernel sysctl hardening, OpenSSL 3.5 ML-KEM TLS 1.3, and NIST PQC OpenSSH configs
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

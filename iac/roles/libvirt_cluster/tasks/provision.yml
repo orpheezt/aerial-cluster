@@ -1,0 +1,217 @@
+---
+- name: Verify base cloud image exists
+  ansible.builtin.stat:
+    path: "{{ libvirt_cluster_base_image_src }}"
+  register: _libvirt_base_img_stat
+
+- name: Fail if base cloud image is missing
+  ansible.builtin.assert:
+    that:
+      - _libvirt_base_img_stat.stat.exists
+    fail_msg: >-
+      Base cloud image not found at '{{ libvirt_cluster_base_image_src }}'.
+      Download an Ubuntu cloud image or override libvirt_cluster_base_image_src.
+
+- name: Ensure local cluster state and cloud-init directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ libvirt_cluster_state_dir }}"
+    - "{{ libvirt_cluster_state_dir }}/cloud-init"
+
+- name: Generate cluster-local ED25519 SSH keypair
+  ansible.builtin.command:
+    cmd: >-
+      ssh-keygen -t ed25519 -N ''
+      -C '{{ libvirt_cluster_name }}-cluster'
+      -f '{{ libvirt_cluster_state_dir }}/id_ed25519'
+    creates: "{{ libvirt_cluster_state_dir }}/id_ed25519"
+
+- name: Read cluster-local SSH public key
+  ansible.builtin.slurp:
+    src: "{{ libvirt_cluster_state_dir }}/id_ed25519.pub"
+  register: _libvirt_cluster_pubkey
+
+- name: Find host user SSH public keys
+  ansible.builtin.find:
+    paths: "{{ ansible_facts['env']['HOME'] }}/.ssh"
+    patterns: "*.pub"
+  register: _libvirt_host_pubkeys
+
+- name: Read host user SSH public keys
+  ansible.builtin.slurp:
+    src: "{{ item.path }}"
+  loop: "{{ _libvirt_host_pubkeys.files }}"
+  register: _libvirt_host_pubkeys_content
+
+- name: Build authorized_keys list for cloud-init
+  ansible.builtin.set_fact:
+    _libvirt_ssh_authorized_keys: >-
+      {{
+        [_libvirt_cluster_pubkey.content | b64decode | trim] +
+        (_libvirt_host_pubkeys_content.results | map(attribute='content') | map('b64decode') | map('trim') | list)
+      }}
+
+- name: Check if libvirt storage pool exists
+  ansible.builtin.command:
+    cmd: "virsh -c {{ libvirt_cluster_uri }} pool-info {{ libvirt_cluster_pool_name }}"
+  register: _libvirt_pool_info
+  changed_when: false
+  failed_when: false
+
+- name: Define, build, and start libvirt storage pool
+  ansible.builtin.shell: |
+    set -euo pipefail
+    virsh -c "{{ libvirt_cluster_uri }}" pool-define-as "{{ libvirt_cluster_pool_name }}" dir --target "{{ libvirt_cluster_pool_path }}"
+    virsh -c "{{ libvirt_cluster_uri }}" pool-build "{{ libvirt_cluster_pool_name }}"
+    virsh -c "{{ libvirt_cluster_uri }}" pool-start "{{ libvirt_cluster_pool_name }}"
+    virsh -c "{{ libvirt_cluster_uri }}" pool-autostart "{{ libvirt_cluster_pool_name }}"
+  args:
+    executable: /bin/bash
+  when: _libvirt_pool_info.rc != 0
+
+- name: Ensure libvirt storage pool is active
+  ansible.builtin.command:
+    cmd: "virsh -c {{ libvirt_cluster_uri }} pool-start {{ libvirt_cluster_pool_name }}"
+  when:
+    - _libvirt_pool_info.rc == 0
+    - "'State:          running' not in _libvirt_pool_info.stdout"
+
+- name: Check if base image volume exists in pool
+  ansible.builtin.command:
+    cmd: "virsh -c {{ libvirt_cluster_uri }} vol-info --pool {{ libvirt_cluster_pool_name }} {{ libvirt_cluster_base_vol_name }}"
+  register: _libvirt_base_vol_info
+  changed_when: false
+  failed_when: false
+
+- name: Upload base cloud image into libvirt storage pool
+  ansible.builtin.shell: |
+    set -euo pipefail
+    size="$(stat -c %s '{{ libvirt_cluster_base_image_src }}')"
+    virsh -c "{{ libvirt_cluster_uri }}" vol-create-as "{{ libvirt_cluster_pool_name }}" "{{ libvirt_cluster_base_vol_name }}" "${size}" --format qcow2
+    virsh -c "{{ libvirt_cluster_uri }}" vol-upload --pool "{{ libvirt_cluster_pool_name }}" "{{ libvirt_cluster_base_vol_name }}" "{{ libvirt_cluster_base_image_src }}"
+  args:
+    executable: /bin/bash
+  when: _libvirt_base_vol_info.rc != 0
+
+- name: Render libvirt network XML
+  ansible.builtin.template:
+    src: hpc-net.xml.j2
+    dest: "{{ libvirt_cluster_state_dir }}/hpc-net.xml"
+    mode: "0644"
+
+- name: Check if libvirt network exists
+  ansible.builtin.command:
+    cmd: "virsh -c {{ libvirt_cluster_uri }} net-info {{ libvirt_cluster_network.name }}"
+  register: _libvirt_net_info
+  changed_when: false
+  failed_when: false
+
+- name: Define, start, and autostart libvirt network
+  ansible.builtin.shell: |
+    set -euo pipefail
+    virsh -c "{{ libvirt_cluster_uri }}" net-define "{{ libvirt_cluster_state_dir }}/hpc-net.xml"
+    virsh -c "{{ libvirt_cluster_uri }}" net-start "{{ libvirt_cluster_network.name }}"
+    virsh -c "{{ libvirt_cluster_uri }}" net-autostart "{{ libvirt_cluster_network.name }}"
+  args:
+    executable: /bin/bash
+  when: _libvirt_net_info.rc != 0
+
+- name: Ensure libvirt network is active
+  ansible.builtin.command:
+    cmd: "virsh -c {{ libvirt_cluster_uri }} net-start {{ libvirt_cluster_network.name }}"
+  when:
+    - _libvirt_net_info.rc == 0
+    - "'Active:         yes' not in _libvirt_net_info.stdout"
+
+- name: Check existing libvirt domains
+  ansible.builtin.command:
+    cmd: "virsh -c {{ libvirt_cluster_uri }} domstate {{ item.name }}"
+  loop: "{{ libvirt_cluster_nodes }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: _libvirt_dom_states
+  changed_when: false
+  failed_when: false
+
+- name: Create per-node cloud-init directories
+  ansible.builtin.file:
+    path: "{{ libvirt_cluster_state_dir }}/cloud-init/{{ item.name }}"
+    state: directory
+    mode: "0700"
+  loop: "{{ libvirt_cluster_nodes }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Render cloud-init user-data per node
+  ansible.builtin.template:
+    src: cloud-init-user.yml.j2
+    dest: "{{ libvirt_cluster_state_dir }}/cloud-init/{{ item.name }}/user-data"
+    mode: "0600"
+  loop: "{{ libvirt_cluster_nodes }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Render cloud-init meta-data per node
+  ansible.builtin.template:
+    src: cloud-init-meta.yml.j2
+    dest: "{{ libvirt_cluster_state_dir }}/cloud-init/{{ item.name }}/meta-data"
+    mode: "0600"
+  loop: "{{ libvirt_cluster_nodes }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create qcow2 overlay and launch missing VMs via virt-install
+  ansible.builtin.shell: |
+    set -euo pipefail
+    vol="{{ item.item.name }}.qcow2"
+    if ! virsh -c "{{ libvirt_cluster_uri }}" vol-info --pool "{{ libvirt_cluster_pool_name }}" "$vol" >/dev/null 2>&1; then
+      virsh -c "{{ libvirt_cluster_uri }}" vol-create-as \
+        "{{ libvirt_cluster_pool_name }}" "$vol" "{{ item.item.disk_gb }}G" \
+        --format qcow2 \
+        --backing-vol "{{ libvirt_cluster_base_vol_name }}" \
+        --backing-vol-format qcow2
+    fi
+    virt-install \
+      --connect "{{ libvirt_cluster_uri }}" \
+      --name "{{ item.item.name }}" \
+      --memory "{{ item.item.memory_mb }}" \
+      --vcpus "{{ item.item.vcpus }}" \
+      --cpu host-passthrough \
+      --machine q35 \
+      --osinfo "{{ libvirt_cluster_osinfo }}" \
+      --import \
+      --disk "vol={{ libvirt_cluster_pool_name }}/${vol},bus=virtio,discard=unmap" \
+      --network "network={{ libvirt_cluster_network.name }},model=virtio,mac={{ item.item.mac }}" \
+      --cloud-init "user-data={{ libvirt_cluster_state_dir }}/cloud-init/{{ item.item.name }}/user-data,meta-data={{ libvirt_cluster_state_dir }}/cloud-init/{{ item.item.name }}/meta-data" \
+      --channel unix,target.type=virtio,target.name=org.qemu.guest_agent.0 \
+      --graphics none \
+      --noautoconsole
+  args:
+    executable: /bin/bash
+  loop: "{{ _libvirt_dom_states.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.rc != 0
+
+- name: Start existing stopped VMs
+  ansible.builtin.command:
+    cmd: "virsh -c {{ libvirt_cluster_uri }} start {{ item.item.name }}"
+  loop: "{{ _libvirt_dom_states.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when:
+    - item.rc == 0
+    - "'running' not in item.stdout"
+
+- name: Wait for SSH on all cluster VMs
+  ansible.builtin.wait_for:
+    host: "{{ item.ip }}"
+    port: 22
+    delay: 5
+    timeout: "{{ libvirt_cluster_ssh_wait_timeout }}"
+  loop: "{{ libvirt_cluster_nodes }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.ip }})"

@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: tailscale_gateway
+  description: Install and configure Tailscale WireGuard gateway access on login nodes
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []

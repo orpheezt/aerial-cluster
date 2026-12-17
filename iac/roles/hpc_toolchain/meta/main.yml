@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: hpc_toolchain
+  description: Install research HPC toolchain (GCC, OpenMPI/PMIx, Lmod, uv) and deploy shared modulefiles/examples
+  license: MIT
+  min_ansible_version: "2.15"
+dependencies: []
