@@ -96,6 +96,68 @@ flowchart LR
     class Observability obs
 ```
 
+### Orchestration Flow
+
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 80
+    nodeSpacing: 50
+    padding: 16
+---
+flowchart TB
+    Config("<b>clusty.toml</b><br/>Cluster&nbsp;definition")
+    Generated("<b>Generated&nbsp;files</b><br/>Inventory,&nbsp;vars,&nbsp;pod")
+
+    subgraph Provision["1. Provision (provision.yml)"]
+        direction LR
+        Libvirt("<b>Libvirt</b><br/>Pool,&nbsp;net,&nbsp;qcow2&nbsp;overlays")
+        CloudInit("<b>cloud-init</b><br/>Boot&nbsp;VMs,&nbsp;SSH&nbsp;keys")
+
+        Libvirt -->|"virt-install"| CloudInit
+    end
+
+    subgraph Configure["2. Configure (site.yml)"]
+        direction LR
+        Base("<b>All&nbsp;nodes</b><br/>PQC,&nbsp;UFW,&nbsp;agents")
+        Ctrl("<b>Controller</b><br/>Slurm,&nbsp;MariaDB,&nbsp;NFS")
+        Workers("<b>Gateway&nbsp;&amp;&nbsp;Compute</b><br/>Mounts,&nbsp;toolchain,&nbsp;Tailscale")
+
+        Base -->|"Next"| Ctrl
+        Ctrl -->|"Configless"| Workers
+    end
+
+    subgraph ObsFlow["3. Observability (clusty obs up)"]
+        direction LR
+        Podman("<b>Podman&nbsp;pod</b><br/>Alloy,&nbsp;Prom,&nbsp;Loki,&nbsp;Grafana")
+        FW("<b>Host&nbsp;firewall</b><br/>Allow&nbsp;VM&nbsp;syslog")
+
+        Podman -->|"If needed"| FW
+    end
+
+    Config -->|"clusty render"| Generated
+    Generated -->|"provision"| Provision
+    CloudInit -->|"SSH ready"| Configure
+    Generated -.->|"--with-obs"| ObsFlow
+
+    classDef input fill:#f1f5f9,stroke:#64748b,color:#1e293b,stroke-width:1.5px
+    classDef provision fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:1.5px
+    classDef configure fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e,stroke-width:1.5px
+    classDef workers fill:#d1fae5,stroke:#059669,color:#064e3b,stroke-width:1.5px
+    classDef obs fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:1.5px
+
+    class Config,Generated input
+    class Libvirt,CloudInit provision
+    class Base,Ctrl configure
+    class Workers workers
+    class Podman,FW obs
+
+    style Provision fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px,color:#334155,rx:10,ry:10
+    style Configure fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px,color:#334155,rx:10,ry:10
+    style ObsFlow fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px,color:#334155,rx:10,ry:10
+```
+
 ## Nodes
 
 | Node | Role | Defaults |

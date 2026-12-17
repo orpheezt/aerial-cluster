@@ -229,7 +229,7 @@
       "type": "bargauge",
       "targets": [
         {
-          "expr": "100 * (1 - node_filesystem_avail_bytes{job=\"hpc-node\", node=~\"$node\", mountpoint=\"/\", fstype!=\"tmpfs\"} / node_filesystem_size_bytes{job=\"hpc-node\", node=~\"$node\", mountpoint=\"/\", fstype!=\"tmpfs\"})",
+          "expr": "100 * (1 - node_filesystem_avail_bytes{job=\"hpc-node\", mountpoint=\"/\", fstype!=\"tmpfs\"} / node_filesystem_size_bytes{job=\"hpc-node\", mountpoint=\"/\", fstype!=\"tmpfs\"})",
           "legendFormat": "{{node}}",
           "refId": "A"
         }
@@ -307,7 +307,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "100 * (1 - avg by (node) (rate(node_cpu_seconds_total{job=\"hpc-node\", node=~\"$node\", mode=\"idle\"}[1m])))",
+          "expr": "100 * (1 - avg by (node) (rate(node_cpu_seconds_total{job=\"hpc-node\", mode=\"idle\"}[1m])))",
           "legendFormat": "{{node}}",
           "refId": "A"
         }
@@ -330,7 +330,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "100 * (1 - node_memory_MemAvailable_bytes{job=\"hpc-node\", node=~\"$node\"} / node_memory_MemTotal_bytes{job=\"hpc-node\", node=~\"$node\"})",
+          "expr": "100 * (1 - node_memory_MemAvailable_bytes{job=\"hpc-node\"} / node_memory_MemTotal_bytes{job=\"hpc-node\"})",
           "legendFormat": "{{node}}",
           "refId": "A"
         }
@@ -352,7 +352,7 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "node_load1{job=\"hpc-node\", node=~\"$node\"}",
+          "expr": "node_load1{job=\"hpc-node\"}",
           "legendFormat": "{{node}}",
           "refId": "A"
         }
@@ -380,12 +380,12 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "sum by (node) (rate(node_network_receive_bytes_total{job=\"hpc-node\", node=~\"$node\", device!=\"lo\"}[1m]))",
+          "expr": "sum by (node) (rate(node_network_receive_bytes_total{job=\"hpc-node\", device!=\"lo\"}[1m]))",
           "legendFormat": "{{node}} rx",
           "refId": "A"
         },
         {
-          "expr": "-sum by (node) (rate(node_network_transmit_bytes_total{job=\"hpc-node\", node=~\"$node\", device!=\"lo\"}[1m]))",
+          "expr": "-sum by (node) (rate(node_network_transmit_bytes_total{job=\"hpc-node\", device!=\"lo\"}[1m]))",
           "legendFormat": "{{node}} tx",
           "refId": "B"
         }
@@ -406,12 +406,12 @@
       "type": "timeseries",
       "targets": [
         {
-          "expr": "sum by (node) (rate(node_disk_read_bytes_total{job=\"hpc-node\", node=~\"$node\"}[1m]))",
+          "expr": "sum by (node) (rate(node_disk_read_bytes_total{job=\"hpc-node\"}[1m]))",
           "legendFormat": "{{node}} read",
           "refId": "A"
         },
         {
-          "expr": "-sum by (node) (rate(node_disk_written_bytes_total{job=\"hpc-node\", node=~\"$node\"}[1m]))",
+          "expr": "-sum by (node) (rate(node_disk_written_bytes_total{job=\"hpc-node\"}[1m]))",
           "legendFormat": "{{node}} write",
           "refId": "B"
         }
@@ -442,7 +442,7 @@
       "type": "logs",
       "targets": [
         {
-          "expr": "{job=\"hpc-syslog\", node=~\"$node\", service_name=~\"slurm.*|sackd\"}",
+          "expr": "{job=\"hpc-syslog\", service_name=~\"slurm.*|sackd\"}",
           "refId": "A"
         }
       ]
@@ -465,7 +465,7 @@
       "type": "logs",
       "targets": [
         {
-          "expr": "{job=\"hpc-syslog\", node=~\"$node\", service_name=~\"$service\"}",
+          "expr": "{job=\"hpc-syslog\", service_name!~\"slurm.*|sackd\"}",
           "refId": "A"
         }
       ]
@@ -474,40 +474,9 @@
   "refresh": "15s",
   "schemaVersion": 39,
   "tags": ["hpc", "slurm", "aerial-cluster"],
-  "templating": {
-    "list": [
-      {
-        "allValue": ".*",
-        "current": { "selected": true, "text": "All", "value": "$__all" },
-        "datasource": { "type": "prometheus", "uid": "prometheus" },
-        "definition": "label_values(up{job=\"hpc-node\"}, node)",
-        "includeAll": true,
-        "label": "Node",
-        "multi": true,
-        "name": "node",
-        "query": { "query": "label_values(up{job=\"hpc-node\"}, node)", "refId": "StandardVariableQuery" },
-        "refresh": 2,
-        "sort": 1,
-        "type": "query"
-      },
-      {
-        "allValue": ".*",
-        "current": { "selected": true, "text": "All", "value": "$__all" },
-        "datasource": { "type": "loki", "uid": "loki" },
-        "definition": "label_values({job=\"hpc-syslog\"}, service_name)",
-        "includeAll": true,
-        "label": "Service",
-        "multi": true,
-        "name": "service",
-        "query": { "label": "service_name", "refId": "LokiVariableQueryEditor-VariableQuery", "stream": "{job=\"hpc-syslog\"}", "type": 1 },
-        "refresh": 2,
-        "sort": 1,
-        "type": "query"
-      }
-    ]
-  },
+  "templating": { "list": [] },
   "time": { "from": "now-1h", "to": "now" },
   "title": "HPC Cluster (Slurm)",
   "uid": "hpc-slurm",
-  "version": 1
+  "version": 2
 }
