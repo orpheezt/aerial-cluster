@@ -229,7 +229,7 @@
       "type": "bargauge",
       "targets": [
         {
-          "expr": "100 * (1 - node_filesystem_avail_bytes{job=\"hpc-node\", mountpoint=~\"/|/shared|/home\", fstype!=\"tmpfs\", node=~\"$node\"} / node_filesystem_size_bytes{job=\"hpc-node\", mountpoint=~\"/|/shared|/home\", fstype!=\"tmpfs\", node=~\"$node\"})",
+          "expr": "100 * (1 - node_filesystem_avail_bytes{job=\"hpc-node\", mountpoint=~\"/|/shared|/home\", fstype!=\"tmpfs\"} / node_filesystem_size_bytes{job=\"hpc-node\", mountpoint=~\"/|/shared|/home\", fstype!=\"tmpfs\"})",
           "legendFormat": "{{node}} ({{mountpoint}})",
           "refId": "A"
         }
@@ -475,22 +475,10 @@
   "schemaVersion": 39,
   "tags": ["hpc", "slurm", "aerial-cluster"],
   "templating": {
-    "list": [
-      {
-        "current": { "selected": true, "text": "All", "value": "$__all" },
-        "datasource": { "type": "prometheus", "uid": "prometheus" },
-        "definition": "label_values(up{job=\"hpc-node\"}, node)",
-        "includeAll": true,
-        "multi": true,
-        "name": "node",
-        "query": { "qryType": 1, "query": "label_values(up{job=\"hpc-node\"}, node)" },
-        "refresh": 2,
-        "type": "query"
-      }
-    ]
+    "list": []
   },
   "time": { "from": "now-1h", "to": "now" },
   "title": "HPC Cluster (Slurm)",
   "uid": "hpc-slurm",
-  "version": 2
+  "version": 3
 }
