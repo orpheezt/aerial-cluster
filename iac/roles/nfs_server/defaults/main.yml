@@ -4,6 +4,8 @@ nfs_server_admin_user: "{{ cluster_admin_user | default('hpc') }}"
 nfs_server_manage_internal_ssh_key: true
 nfs_server_internal_ssh_key_src: "{{ cluster_state_dir | default(playbook_dir + '/.state') }}/hpc_internal_ed25519"
 nfs_server_manage_firewall: "{{ cluster_manage_firewall | default(true) }}"
+nfs_server_grace_wait_retries: 24
+nfs_server_grace_wait_delay: 5
 
 nfs_server_shared_dirs:
   - { path: /shared, owner: "{{ nfs_server_admin_user }}", group: "{{ nfs_server_admin_user }}", mode: "0755" }
