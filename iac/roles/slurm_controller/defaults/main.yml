@@ -20,6 +20,10 @@ slurm_compute_group: compute
 # Optional explicit list of {name, addr, cpus, memory_mb|real_memory}; empty derives from inventory.
 slurm_compute_nodes: []
 slurm_memory_alloc_ratio: 0.85
+slurm_srun_port_range: "60001-63000"
+slurm_default_time: "01:00:00"
+slurm_accounting_enforce: "associations,limits"
+slurm_purge_jobs_after: "12months"
 
 slurm_network_cidr: "{{ cluster_cidr | default('10.43.0.0/24') }}"
 slurm_controller_manage_firewall: "{{ cluster_manage_firewall | default(true) }}"

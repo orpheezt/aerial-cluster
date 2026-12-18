@@ -39,7 +39,6 @@
   ansible.builtin.apt:
     name:
       - mariadb-server
-      - python3-pymysql
       - slurmdbd
       - slurmctld
       - slurm-client
@@ -104,6 +103,7 @@
     owner: slurm
     group: slurm
     mode: "0600"
+  no_log: true
   notify: Restart slurmdbd
 
 - name: Deploy /etc/slurm/slurm.conf and /etc/slurm/cgroup.conf (single source of truth)
@@ -124,6 +124,9 @@
     enabled: true
     state: started
 
+- name: Flush handlers so slurmdbd uses latest config before registration
+  ansible.builtin.meta: flush_handlers
+
 - name: Wait for slurmdbd port 6819
   ansible.builtin.wait_for:
     host: 127.0.0.1
@@ -133,7 +136,7 @@
 - name: Register cluster in slurmdbd (idempotent)
   ansible.builtin.shell: |
     set -euo pipefail
-    if ! sacctmgr -n list cluster format=Cluster | grep -qx "{{ slurm_cluster_name }}"; then
+    if ! sacctmgr -n -P list cluster format=Cluster | grep -Fqx -- "{{ slurm_cluster_name }}"; then
       sacctmgr -i add cluster "{{ slurm_cluster_name }}"
       echo "added"
     fi
@@ -148,15 +151,28 @@
     enabled: true
     state: started
 
+- name: Wait for slurmctld port 6817 before configless nodes connect
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 6817
+    timeout: 30
+
 - name: Register default account and admin user in slurmdbd (idempotent)
   ansible.builtin.shell: |
     set -euo pipefail
-    if ! sacctmgr -n list account format=Account | grep -qx "{{ slurm_default_account }}"; then
+    changed=0
+    if ! sacctmgr -n -P list account format=Account | grep -Fqx -- "{{ slurm_default_account }}"; then
       sacctmgr -i add account "{{ slurm_default_account }}" Description="Research HPC" Organization="{{ slurm_cluster_name }}"
+      changed=1
     fi
-    if ! sacctmgr -n list user format=User | grep -qx "{{ slurm_admin_user }}"; then
+    if ! sacctmgr -n -P list user format=User | grep -Fqx -- "{{ slurm_admin_user }}"; then
       sacctmgr -i add user "{{ slurm_admin_user }}" DefaultAccount="{{ slurm_default_account }}"
+      changed=1
+    fi
+    if [ "$changed" -eq 1 ]; then
+      echo "changed"
     fi
   args:
     executable: /bin/bash
-  changed_when: false
+  register: _slurm_acct_reg
+  changed_when: "'changed' in _slurm_acct_reg.stdout"

@@ -5,15 +5,15 @@
       - slurm_controller_host | length > 0
     fail_msg: "slurm_controller_host must be set (or define a 'controller' inventory group)."
 
-- name: Configure UFW rules for compute nodes (slurmd + cluster MPI subnet)
+- name: Configure UFW rules for compute nodes (slurmd + unprivileged MPI/PMIx ports)
   community.general.ufw:
     rule: allow
     from_ip: "{{ item.from_ip }}"
-    port: "{{ item.port | default(omit) }}"
-    proto: "{{ item.proto | default(omit) }}"
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
   loop:
     - { from_ip: "{{ slurm_network_cidr }}", port: "6818", proto: tcp }
-    - { from_ip: "{{ slurm_network_cidr }}" }
+    - { from_ip: "{{ slurm_network_cidr }}", port: "1024:65535", proto: tcp }
   when: slurm_compute_manage_firewall | bool
 
 - name: Install slurmd and slurm-client

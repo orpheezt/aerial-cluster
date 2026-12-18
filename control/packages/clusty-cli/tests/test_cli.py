@@ -306,8 +306,10 @@ def test_share_dashboard_error_exits_one(tmp_path: Path, monkeypatch: pytest.Mon
 
 @pytest.mark.parametrize("mode", ["admin", "user"])
 def test_mcp_mode_dispatch(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    import clusty_mcp.server as mcp_server_mod
+
     seen: list[str] = []
-    monkeypatch.setattr(app_mod, "run_mcp_server", lambda *, mode: seen.append(mode))
+    monkeypatch.setattr(mcp_server_mod, "run_mcp_server", lambda *, mode: seen.append(mode))
 
     result = runner.invoke(app, ["mcp", "--mode", mode])
     assert result.exit_code == 0

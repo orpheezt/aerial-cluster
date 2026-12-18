@@ -2,6 +2,7 @@ ClusterName={{ slurm_cluster_name }}
 SlurmctldHost={{ slurm_controller_host }}({{ slurm_controller_ip }})
 SlurmctldPort=6817
 SlurmdPort=6818
+SrunPortRange={{ slurm_srun_port_range }}
 
 SlurmctldParameters=enable_configless
 AuthType=auth/slurm
@@ -30,18 +31,33 @@ MpiDefault=pmix
 AccountingStorageType=accounting_storage/slurmdbd
 AccountingStorageHost={{ slurm_controller_host }}
 AccountingStoragePort=6819
+AccountingStorageEnforce={{ slurm_accounting_enforce }}
 JobAcctGatherType=jobacct_gather/cgroup
 JobAcctGatherFrequency=30
 
 {% if slurm_compute_nodes | length > 0 %}
+{% set _first_node = slurm_compute_nodes[0] %}
+{% set _first_mem = _first_node.real_memory | default(((_first_node.memory_mb | int) * slurm_memory_alloc_ratio) | int) %}
+{% set _def_mem_per_cpu = (_first_mem // (_first_node.cpus | int)) | int %}
 {% for node in slurm_compute_nodes %}
 {% set _real_mem = node.real_memory | default(((node.memory_mb | int) * slurm_memory_alloc_ratio) | int) %}
 NodeName={{ node.name }} NodeAddr={{ node.addr | default(node.ip) }} CPUs={{ node.cpus }} RealMemory={{ _real_mem }} State=UNKNOWN
 {% endfor %}
 
-PartitionName={{ slurm_partition_name }} Nodes={{ slurm_compute_nodes | map(attribute='name') | join(',') }} Default=YES MaxTime=INFINITE State=UP
+PartitionName={{ slurm_partition_name }} Nodes={{ slurm_compute_nodes | map(attribute='name') | join(',') }} Default=YES DefMemPerCPU={{ _def_mem_per_cpu }} DefaultTime={{ slurm_default_time }} MaxTime=INFINITE State=UP
 {% else %}
-{% for host in groups[slurm_compute_group] | default([]) %}
+{% set _compute_hosts = groups[slurm_compute_group] | default([]) %}
+{% if _compute_hosts | length > 0 %}
+{% set _fhv = hostvars[_compute_hosts[0]] %}
+{% set _ffacts = _fhv['ansible_facts'] | default({}) %}
+{% set _fcpus = _fhv['slurm_cpus'] | default(_ffacts.get('processor_vcpus', 1)) | int %}
+{% set _fmem_mb = _fhv['slurm_memory_mb'] | default(_ffacts.get('memtotal_mb', 1024)) | int %}
+{% set _freal_mem = _fhv['slurm_real_memory'] | default((_fmem_mb * slurm_memory_alloc_ratio) | int) | int %}
+{% set _def_mem_per_cpu = (_freal_mem // _fcpus) | int %}
+{% else %}
+{% set _def_mem_per_cpu = 1024 %}
+{% endif %}
+{% for host in _compute_hosts %}
 {% set _hv = hostvars[host] %}
 {% set _facts = _hv['ansible_facts'] | default({}) %}
 {% set _addr = _hv['ansible_host'] | default(_facts.get('default_ipv4', {}).get('address', host)) %}
@@ -51,5 +67,5 @@ PartitionName={{ slurm_partition_name }} Nodes={{ slurm_compute_nodes | map(attr
 NodeName={{ host }} NodeAddr={{ _addr }} CPUs={{ _cpus }} RealMemory={{ _real_mem }} State=UNKNOWN
 {% endfor %}
 
-PartitionName={{ slurm_partition_name }} Nodes={{ (groups[slurm_compute_group] | default([])) | join(',') }} Default=YES MaxTime=INFINITE State=UP
+PartitionName={{ slurm_partition_name }} Nodes={{ _compute_hosts | join(',') }} Default=YES DefMemPerCPU={{ _def_mem_per_cpu }} DefaultTime={{ slurm_default_time }} MaxTime=INFINITE State=UP
 {% endif %}

@@ -69,19 +69,19 @@ def test_default_ip_and_mac_derivation() -> None:
     assert cfg.gateway_node.short_name == "gateway"
     assert cfg.gateway_node.role == "gateway"
     assert cfg.gateway_node.ip == "10.43.0.10"
-    assert cfg.gateway_node.mac == "52:54:00:00:00:10"
+    assert cfg.gateway_node.mac == "52:54:00:2b:00:10"
 
     assert cfg.controller_node.name == "aerial-controller"
     assert cfg.controller_node.short_name == "controller"
     assert cfg.controller_node.role == "controller"
     assert cfg.controller_node.ip == "10.43.0.11"
-    assert cfg.controller_node.mac == "52:54:00:00:00:11"
+    assert cfg.controller_node.mac == "52:54:00:2b:00:11"
 
     assert [n.name for n in cfg.compute_nodes] == ["aerial-node01", "aerial-node02"]
     assert [n.ip for n in cfg.compute_nodes] == ["10.43.0.21", "10.43.0.22"]
     assert [n.mac for n in cfg.compute_nodes] == [
-        "52:54:00:00:00:15",
-        "52:54:00:00:00:16",
+        "52:54:00:2b:00:15",
+        "52:54:00:2b:00:16",
     ]
 
 
@@ -99,15 +99,15 @@ def test_custom_compute_count_and_subnet_scaling() -> None:
     assert cfg.libvirt.host_gateway_ip == "10.99.43.1"
 
     assert cfg.gateway_node.ip == "10.99.43.10"
-    assert cfg.gateway_node.mac == "52:54:00:2b:00:10"
+    assert cfg.gateway_node.mac == "52:54:00:63:2b:10"
     assert cfg.controller_node.ip == "10.99.43.11"
-    assert cfg.controller_node.mac == "52:54:00:2b:00:11"
+    assert cfg.controller_node.mac == "52:54:00:63:2b:11"
 
     expected_compute = [
-        ("alpaca-node01", "node01", "10.99.43.21", "52:54:00:2b:00:15"),
-        ("alpaca-node02", "node02", "10.99.43.22", "52:54:00:2b:00:16"),
-        ("alpaca-node03", "node03", "10.99.43.23", "52:54:00:2b:00:17"),
-        ("alpaca-node04", "node04", "10.99.43.24", "52:54:00:2b:00:18"),
+        ("alpaca-node01", "node01", "10.99.43.21", "52:54:00:63:2b:15"),
+        ("alpaca-node02", "node02", "10.99.43.22", "52:54:00:63:2b:16"),
+        ("alpaca-node03", "node03", "10.99.43.23", "52:54:00:63:2b:17"),
+        ("alpaca-node04", "node04", "10.99.43.24", "52:54:00:63:2b:18"),
     ]
     for node, (name, short, ip, mac) in zip(cfg.compute_nodes, expected_compute, strict=True):
         assert node.name == name

@@ -57,6 +57,8 @@
 - name: Check if libvirt storage pool exists
   ansible.builtin.command:
     cmd: "virsh -c {{ libvirt_cluster_uri }} pool-info {{ libvirt_cluster_pool_name }}"
+  environment:
+    LC_ALL: C
   register: _libvirt_pool_info
   changed_when: false
   failed_when: false
@@ -77,7 +79,7 @@
     cmd: "virsh -c {{ libvirt_cluster_uri }} pool-start {{ libvirt_cluster_pool_name }}"
   when:
     - _libvirt_pool_info.rc == 0
-    - "'State:          running' not in _libvirt_pool_info.stdout"
+    - _libvirt_pool_info.stdout is not search('State:\\s+running')
 
 - name: Check if base image volume exists in pool
   ansible.builtin.command:
@@ -105,6 +107,8 @@
 - name: Check if libvirt network exists
   ansible.builtin.command:
     cmd: "virsh -c {{ libvirt_cluster_uri }} net-info {{ libvirt_cluster_network.name }}"
+  environment:
+    LC_ALL: C
   register: _libvirt_net_info
   changed_when: false
   failed_when: false
@@ -124,7 +128,7 @@
     cmd: "virsh -c {{ libvirt_cluster_uri }} net-start {{ libvirt_cluster_network.name }}"
   when:
     - _libvirt_net_info.rc == 0
-    - "'Active:         yes' not in _libvirt_net_info.stdout"
+    - _libvirt_net_info.stdout is not search('Active:\\s+yes')
 
 - name: Check existing libvirt domains
   ansible.builtin.command:

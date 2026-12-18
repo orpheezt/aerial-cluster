@@ -1,4 +1,4 @@
-Perform an operational health audit of aerial-cluster covering the last {{ hours }} hours.
+Perform an operational health audit of {{ cluster_name }} covering the last {{ hours }} hours.
 
 Steps:
 1. Call `cluster_status` and read `aerial://config` to verify all VMs are running, Tailscale is connected, and Prometheus/Loki/Grafana are ready.

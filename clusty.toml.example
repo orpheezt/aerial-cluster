@@ -1,0 +1,55 @@
+# aerial-cluster — Example Single Source of Truth Configuration
+# Copy to `clusty.toml` (or run `clusty init`), set `cluster.base_image`, then run `clusty up --with-obs`.
+
+[cluster]
+name = "aerial"
+domain = "aerial.internal"
+admin_user = "hpc"
+admin_uid = 2000
+# Required before provisioning VMs: path to an Ubuntu 26.04 (Resolute) cloud image
+base_image = "/var/lib/libvirt/images/resolute-server-cloudimg-amd64.img"
+
+[libvirt]
+uri = "qemu:///system"
+pool_name = "aerial-pool"
+pool_path = "/var/lib/libvirt/images/aerial-cluster"
+network_name = "aerial-net"
+bridge = "virbr-aerial"
+subnet = "10.43.0.0/24"
+
+[nodes.gateway]
+vcpus = 2
+memory_mb = 2048
+disk_gb = 20
+
+[nodes.controller]
+vcpus = 2
+memory_mb = 2048
+disk_gb = 30
+
+[nodes.compute]
+vcpus = 4
+memory_mb = 8192
+disk_gb = 20
+count = 2
+
+[slurm]
+partition = "compute"
+db_name = "slurm_acct_db"
+db_user = "slurm"
+
+[gateway_access]
+hostname = "aerial-gateway"
+tags = ["tag:homelab"]
+
+[observability]
+# "standalone" (local Podman pod), "external" (existing Prometheus/Loki/Grafana), or "disabled"
+mode = "standalone"
+grafana_port = 3010
+prometheus_port = 9091
+loki_port = 3101
+alloy_port = 12346
+syslog_port = 1515
+grafana_root_url = "http://127.0.0.1:3010"
+# Podman secret name holding the Grafana admin password when mode = "external"
+external_grafana_secret = ""

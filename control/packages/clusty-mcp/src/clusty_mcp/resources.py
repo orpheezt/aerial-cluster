@@ -30,7 +30,7 @@ def register_resources(mcp: MCPServer, mode: McpMode) -> None:
                 "compute_nodes": compute.count,
                 "vcpus_per_node": compute.vcpus,
                 "memory_mb_per_node": compute.memory_mb,
-                "allocatable_mem_mb_per_node": int(compute.memory_mb * 0.85),
+                "allocatable_mem_mb_per_node": compute.allocatable_memory_mb,
                 "disk_gb_per_node": compute.disk_gb,
             },
             "topology": [

@@ -1,7 +1,9 @@
 import json
 import os
+import posixpath
 import re
 import shlex
+import subprocess
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -103,18 +105,18 @@ def cluster_down(
 ) -> list[tuple[str, str]]:
     config = ctx.config
     states = virsh_readonly_states(config.libvirt.uri)
-    results: list[tuple[str, str]] = []
+    status_by_name: dict[str, str] = {}
     ordered = [*reversed(config.compute_nodes), config.gateway_node, config.controller_node]
 
     for node in ordered:
         match states.get(node.name):
             case None:
-                results.append((node.name, "not defined"))
+                status_by_name[node.name] = "not defined"
             case "running":
                 run_cmd(["virsh", "-c", config.libvirt.uri, "shutdown", node.name], check=False)
-                results.append((node.name, "shutdown requested"))
+                status_by_name[node.name] = "shutdown requested"
             case state:
-                results.append((node.name, state))
+                status_by_name[node.name] = state
 
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
@@ -127,13 +129,15 @@ def cluster_down(
     for node in ordered:
         if final_states.get(node.name) == "running":
             run_cmd(["virsh", "-c", config.libvirt.uri, "destroy", node.name], check=False)
-            results.append((node.name, "forced off"))
-    return results
+            status_by_name[node.name] = "forced off"
+    return [(node.name, status_by_name[node.name]) for node in ordered]
 
 
 def cluster_destroy(ctx: ClusterContext) -> None:
     render_all(ctx)
     _run_ansible_playbook(ctx.paths, "destroy.yml")
+    if ctx.paths.known_hosts.is_file():
+        ctx.paths.known_hosts.unlink()
 
 
 def _gateway_stdout_or_none(
@@ -142,7 +146,10 @@ def _gateway_stdout_or_none(
     *,
     timeout: int = 6,
 ) -> str | None:
-    proc = ctx.gateway_ssh(remote_cmd, check=False, timeout=timeout)
+    try:
+        proc = ctx.gateway_ssh(remote_cmd, check=False, timeout=timeout)
+    except subprocess.TimeoutExpired, FileNotFoundError:
+        return None
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
@@ -185,10 +192,52 @@ def exec_ssh(
     command: list[str] | None = None,
 ) -> None:
     node = ctx.config.resolve_node(target)
-    cmd = build_ssh_base_cmd(ctx.paths.ssh_key, ctx.config.cluster.admin_user, node.ip)
+    cmd = build_ssh_base_cmd(
+        ctx.paths.ssh_key,
+        ctx.config.cluster.admin_user,
+        node.ip,
+        known_hosts_file=ctx.paths.known_hosts,
+    )
     if command:
         cmd.extend(command)
-    os.execvp(cmd[0], cmd)
+    os.execvp(cmd[0], cmd)  # noqa: S606
+
+
+_JOB_ID_RE = re.compile(r"^\d+(?:_\d+)?(?:\.[A-Za-z0-9_+]+)?$")
+_SLURM_USER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$")
+_ALLOWED_SCRIPT_PREFIXES = ("/shared/", "/home/")
+_MAX_SACCT_HOURS = 24 * 365
+
+
+def _validate_job_id(job_id: str) -> str:
+    cleaned = job_id.strip()
+    if not _JOB_ID_RE.fullmatch(cleaned):
+        msg = f"Invalid Slurm job_id '{job_id}'. Expected numeric ID (e.g. '42' or '42_1')."
+        raise ValueError(msg)
+    return cleaned
+
+
+def _validate_slurm_user(user: str) -> str:
+    cleaned = user.strip()
+    if not _SLURM_USER_RE.fullmatch(cleaned):
+        msg = f"Invalid Slurm username filter '{user}'."
+        raise ValueError(msg)
+    return cleaned
+
+
+def _validate_remote_script_path(remote_script_path: str) -> str:
+    raw = remote_script_path.strip()
+    if not raw or raw.startswith("-") or any(ch in raw for ch in ("\n", "\r", "\x00")):
+        msg = f"Invalid remote script path '{remote_script_path}'."
+        raise ValueError(msg)
+    normalized = posixpath.normpath(raw)
+    if not normalized.startswith(_ALLOWED_SCRIPT_PREFIXES) or normalized in ("/shared", "/home"):
+        msg = (
+            f"Remote script path '{remote_script_path}' must be an absolute path under "
+            "/shared/ or /home/."
+        )
+        raise ValueError(msg)
+    return normalized
 
 
 def slurm_sinfo(ctx: ClusterContext) -> str:
@@ -196,7 +245,7 @@ def slurm_sinfo(ctx: ClusterContext) -> str:
 
 
 def slurm_squeue(ctx: ClusterContext, *, user: str | None = None) -> str:
-    user_flag = f"-u {shlex.quote(user)}" if user else ""
+    user_flag = f"-u {shlex.quote(_validate_slurm_user(user))}" if user else ""
     return ctx.gateway_ssh(f"squeue {user_flag} -o '%i|%P|%j|%u|%T|%M|%D|%C|%R'").stdout.strip()
 
 
@@ -206,7 +255,12 @@ def slurm_sacct(
     job_id: str | None = None,
     hours: int = 24,
 ) -> str:
-    selector = f"-j {shlex.quote(job_id)}" if job_id else f"--starttime=now-{max(1, hours)}hours"
+    clamped_hours = min(max(1, hours), _MAX_SACCT_HOURS)
+    selector = (
+        f"-j {shlex.quote(_validate_job_id(job_id))}"
+        if job_id
+        else f"--starttime=now-{clamped_hours}hours"
+    )
     cmd = (
         f"sacct {selector} -P --format="
         "JobID,JobName,User,Account,State,ExitCode,AllocCPUS,MaxRSS,Elapsed,NodeList"
@@ -241,6 +295,21 @@ def _int_directive(directives: dict[str, str], key: str) -> int | None:
     return int(raw) if raw is not None and raw.isdigit() else None
 
 
+_SHORT_SBATCH_MAP = {
+    "N": "nodes",
+    "n": "ntasks",
+    "c": "cpus-per-task",
+    "t": "time",
+    "o": "output",
+    "p": "partition",
+    "J": "job-name",
+}
+
+
+def _strip_sbatch_comment(value: str) -> str:
+    return re.split(r"\s+#", value, maxsplit=1)[0].strip()
+
+
 def validate_sbatch_script(config: ClustyConfig, script_content: str) -> SbatchValidation:
     issues: list[str] = []
     warnings: list[str] = []
@@ -251,36 +320,78 @@ def validate_sbatch_script(config: ClustyConfig, script_content: str) -> SbatchV
         issues.append("Missing shebang on line 1 (e.g. '#!/usr/bin/env bash').")
 
     for line in lines:
-        if m := re.match(r"^#SBATCH\s+--([a-zA-Z0-9_-]+)(?:=|\s+)(.+)$", line.strip()):
-            directives[m.group(1)] = m.group(2).strip()
+        stripped = line.strip()
+        if m := re.match(r"^#SBATCH\s+--([a-zA-Z0-9_-]+)(?:=|\s+)(.+)$", stripped):
+            directives[m.group(1)] = _strip_sbatch_comment(m.group(2))
+        elif (m := re.match(r"^#SBATCH\s+-([A-Za-z])(?:\s+|=)?(.+)$", stripped)) and (
+            mapped := _SHORT_SBATCH_MAP.get(m.group(1))
+        ):
+            directives[mapped] = _strip_sbatch_comment(m.group(2))
 
     max_nodes = config.nodes.compute.count
     max_cpus_per_node = config.nodes.compute.vcpus
-    max_mem_mb = int(config.nodes.compute.memory_mb * 0.85)
+    max_mem_mb = config.nodes.compute.allocatable_memory_mb
+    max_total_cpus = max_nodes * max_cpus_per_node
 
     if (req_nodes := _int_directive(directives, "nodes")) is not None and req_nodes > max_nodes:
         issues.append(f"Requested --nodes={req_nodes} exceeds cluster capacity ({max_nodes}).")
 
-    if (
-        req_tasks := _int_directive(directives, "ntasks-per-node")
-    ) is not None and req_tasks > max_cpus_per_node:
+    req_tasks = _int_directive(directives, "ntasks-per-node")
+    if req_tasks is not None and req_tasks > max_cpus_per_node:
         issues.append(
             f"Requested --ntasks-per-node={req_tasks} exceeds per-node vCPUs ({max_cpus_per_node})."
         )
 
-    if (
-        req_cpus := _int_directive(directives, "cpus-per-task")
-    ) is not None and req_cpus > max_cpus_per_node:
+    req_cpus = _int_directive(directives, "cpus-per-task")
+    if req_cpus is not None and req_cpus > max_cpus_per_node:
         issues.append(
             f"Requested --cpus-per-task={req_cpus} exceeds per-node vCPUs ({max_cpus_per_node})."
         )
 
+    if req_tasks is not None and req_cpus is not None and req_tasks * req_cpus > max_cpus_per_node:
+        issues.append(
+            f"Requested --ntasks-per-node={req_tasks} * --cpus-per-task={req_cpus} "
+            f"({req_tasks * req_cpus}) exceeds per-node vCPUs ({max_cpus_per_node})."
+        )
+
+    if (req_total_tasks := _int_directive(directives, "ntasks")) is not None and req_total_tasks * (
+        req_cpus or 1
+    ) > max_total_cpus:
+        issues.append(
+            f"Requested --ntasks={req_total_tasks} (with cpus-per-task={req_cpus or 1}) "
+            f"exceeds total cluster vCPUs ({max_total_cpus})."
+        )
+
+    if (mem_spec := directives.get("mem")) is not None:
+        mb = _parse_mem_mb(mem_spec)
+        if mb is None:
+            issues.append(f"Invalid --mem='{mem_spec}'. Use Slurm units like 4G, 4096M, or 2048.")
+        elif mb > max_mem_mb:
+            issues.append(
+                f"Requested --mem={mem_spec} exceeds allocatable node RAM (~{max_mem_mb}M)."
+            )
+
+    if (mem_per_cpu := directives.get("mem-per-cpu")) is not None:
+        mb_per_cpu = _parse_mem_mb(mem_per_cpu)
+        if mb_per_cpu is None:
+            issues.append(
+                f"Invalid --mem-per-cpu='{mem_per_cpu}'. Use Slurm units like 1G or 1024M."
+            )
+        else:
+            cpus_on_node = (req_tasks or 1) * (req_cpus or 1)
+            if mb_per_cpu * cpus_on_node > max_mem_mb:
+                issues.append(
+                    f"Requested --mem-per-cpu={mem_per_cpu} * {cpus_on_node} CPUs "
+                    f"exceeds allocatable node RAM (~{max_mem_mb}M)."
+                )
+
     if (
-        (mem_spec := directives.get("mem")) is not None
-        and (mb := _parse_mem_mb(mem_spec)) is not None
-        and mb > max_mem_mb
-    ):
-        issues.append(f"Requested --mem={mem_spec} exceeds allocatable node RAM (~{max_mem_mb}M).")
+        partition := directives.get("partition")
+    ) is not None and partition != config.slurm.partition:
+        issues.append(
+            f"Requested --partition={partition} does not match configured partition "
+            f"'{config.slurm.partition}'."
+        )
 
     if "time" not in directives:
         warnings.append("No --time limit specified; recommended for fair backfill scheduling.")
@@ -309,23 +420,28 @@ def validate_sbatch_script(config: ClustyConfig, script_content: str) -> SbatchV
 
 
 def submit_sbatch(ctx: ClusterContext, remote_script_path: str) -> str:
-    return ctx.gateway_ssh(f"sbatch --parsable {shlex.quote(remote_script_path)}").stdout.strip()
+    safe_path = _validate_remote_script_path(remote_script_path)
+    quoted = shlex.quote(safe_path)
+    return ctx.gateway_ssh(f"test -f {quoted} && sbatch --parsable -- {quoted}").stdout.strip()
 
 
 def diagnose_job(ctx: ClusterContext, job_id: str) -> JobDiagnosis:
-    acct = slurm_sacct(ctx, job_id=job_id)
-    scontrol_proc = ctx.gateway_ssh(f"scontrol show job {shlex.quote(job_id)}", check=False)
+    safe_job_id = _validate_job_id(job_id)
+    acct = slurm_sacct(ctx, job_id=safe_job_id)
+    scontrol_proc = ctx.gateway_ssh(f"scontrol show job {shlex.quote(safe_job_id)}", check=False)
     stdout_path: str | None = None
     stderr_tail = ""
     if scontrol_proc.returncode == 0 and (m := re.search(r"StdOut=(\S+)", scontrol_proc.stdout)):
-        stdout_path = m.group(1)
-        tail_proc = ctx.gateway_ssh(
-            f"tail -n 40 {shlex.quote(stdout_path)} 2>/dev/null || true",
-            check=False,
-        )
-        stderr_tail = tail_proc.stdout.strip()
+        candidate = m.group(1)
+        if candidate.startswith(_ALLOWED_SCRIPT_PREFIXES) and not candidate.startswith("-"):
+            stdout_path = candidate
+            tail_proc = ctx.gateway_ssh(
+                f"tail -n 40 -- {shlex.quote(stdout_path)} 2>/dev/null || true",
+                check=False,
+            )
+            stderr_tail = tail_proc.stdout.strip()
     return JobDiagnosis(
-        job_id=job_id,
+        job_id=safe_job_id,
         sacct=acct,
         stdout_path=stdout_path,
         output_tail=stderr_tail,

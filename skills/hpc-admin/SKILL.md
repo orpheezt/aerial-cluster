@@ -28,7 +28,9 @@ clusty ssh gateway              # SSH into gateway, controller, or compute nodes
 clusty down                     # shut down VMs cleanly; add --destroy to remove them
 ```
 
-To scale compute nodes, edit `[nodes.compute]` in `clusty.toml` and re-run `clusty up --with-obs`. Before scaling down, drain the node first: `clusty ssh controller -- sudo scontrol update NodeName=<node> State=DRAIN Reason="scale-down"`.
+To scale compute nodes **up**, edit `[nodes.compute]` in `clusty.toml` and re-run `clusty up --with-obs`. To scale **down**, drain the node first (`clusty ssh controller -- sudo scontrol update NodeName=<node> State=DRAIN Reason="scale-down"`), edit `[nodes.compute]`, re-run `clusty up --with-obs` to update Slurm/Alloy, and then manually undefine the removed VM and delete its `.qcow2` overlay with `virsh`.
+
+> Note: `clusty down --destroy` tears down VMs and the libvirt network, but does not stop the local observability pod (`clusty obs down`).
 
 ## Observability
 
@@ -37,13 +39,15 @@ clusty obs up | status | down   # manage the local observability stack
 clusty obs logs alloy           # inspect logs for alloy, prometheus, loki, or grafana
 ```
 
-On hosts with `firewalld` active, `clusty obs up` automatically opens `1515/tcp` on the `libvirt` zone for VM syslog traffic.
+On hosts with `firewalld` active, `clusty obs up` automatically opens `<observability.syslog_port>/tcp` (default `1515/tcp`) on the `libvirt` zone for VM syslog traffic. On hosts using UFW instead of `firewalld`, allow `<observability.syslog_port>/tcp` on the libvirt bridge (`virbr-aerial`).
+
+Observability supports three modes in `clusty.toml`: `standalone` (local Podman pod), `external` (existing Prometheus/Loki/Grafana with `external_grafana_secret`), and `disabled`.
 
 ## Users, Workshops & Sharing
 
 ```bash
 # Connect gateway to Tailscale for external SSH access
-clusty ssh gateway -- sudo tailscale up --ssh=false --hostname=aerial-gateway
+clusty ssh gateway -- sudo tailscale up --ssh=false --hostname=aerial-gateway --advertise-tags=tag:homelab
 
 # Manage individual users
 clusty users add alice --pubkey-file ~/keys/alice.pub --account friends

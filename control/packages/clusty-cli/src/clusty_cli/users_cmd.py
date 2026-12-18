@@ -20,7 +20,7 @@ users_app = typer.Typer(
     rich_markup_mode="rich",
 )
 
-_USER_ERRORS = (ValueError, FileNotFoundError, NotADirectoryError, CommandError)
+_USER_ERRORS = (ValueError, FileNotFoundError, NotADirectoryError, CommandError, OSError)
 
 
 @users_app.command("add")
@@ -34,8 +34,8 @@ def cmd_add(
     account: Annotated[str, typer.Option(help="Slurm accounting account")] = "workshop",
 ) -> None:
     """Add or update a non-sudo user across all VMs and Slurm."""
-    ctx = load_context()
     with cli_errors(*_USER_ERRORS):
+        ctx = load_context()
         keys = resolve_pubkeys(pubkey=pubkey, pubkey_file=pubkey_file)
         rec = add_user(
             ctx,
@@ -60,8 +60,8 @@ def cmd_remove(
     ] = False,
 ) -> None:
     """Cancel active jobs and remove a user across all VMs and Slurm."""
-    ctx = load_context()
     with cli_errors(*_USER_ERRORS):
+        ctx = load_context()
         remove_user(ctx, username=username, purge_home=purge_home)
     suffix = " (home & workspace purged)" if purge_home else " (home preserved)"
     print_success(f"Removed {username}{suffix}")
@@ -70,7 +70,7 @@ def cmd_remove(
 @users_app.command("list")
 def cmd_list() -> None:
     """List non-admin cluster users, Slurm quotas, and active jobs."""
-    with cli_errors(FileNotFoundError, CommandError):
+    with cli_errors(FileNotFoundError, CommandError, ValueError, OSError):
         records = list_users(load_context())
     render_users_table(records)
 
@@ -84,8 +84,8 @@ def cmd_workshop_init(
     account: Annotated[str, typer.Option(help="Slurm account name")] = "workshop",
 ) -> None:
     """Batch-add workshop participants from a directory of <username>.pub files."""
-    ctx = load_context()
     with cli_errors(*_USER_ERRORS):
+        ctx = load_context()
         entries = parse_keys_dir(keys_dir)
         if not entries:
             print_error(f"No .pub files found in {keys_dir}.")
@@ -124,13 +124,14 @@ def cmd_workshop_clean(
         print_error("Specify exactly one of --keys-dir or --prefix.")
         raise typer.Exit(1)
 
-    ctx = load_context()
     with cli_errors(*_USER_ERRORS):
+        ctx = load_context()
         if keys_dir is not None:
             usernames = [u for u, _ in parse_keys_dir(keys_dir)]
-        else:
-            assert prefix is not None
+        elif prefix is not None:
             usernames = [r.username for r in list_users(ctx) if r.username.startswith(prefix)]
+        else:
+            usernames = []
 
         if not usernames:
             print_success("No matching users found.")

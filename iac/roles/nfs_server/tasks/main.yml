@@ -42,6 +42,7 @@
         owner: "{{ nfs_server_admin_user }}"
         group: "{{ nfs_server_admin_user }}"
         mode: "0600"
+      no_log: true
 
     - name: Authorize internal cluster SSH key in shared /home
       ansible.posix.authorized_key:
@@ -70,8 +71,8 @@
     dest: /etc/exports
     mode: "0644"
     content: |
-      /shared {{ nfs_server_export_cidr }}(rw,sync,no_subtree_check,no_root_squash)
-      /home   {{ nfs_server_export_cidr }}(rw,sync,no_subtree_check,no_root_squash)
+      /shared {{ nfs_server_export_cidr }}(rw,sync,no_subtree_check,root_squash)
+      /home   {{ nfs_server_export_cidr }}(rw,sync,no_subtree_check,root_squash)
   notify: Reload nfs exports
 
 - name: Ensure nfs-server is enabled and running

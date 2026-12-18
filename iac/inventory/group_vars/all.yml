@@ -30,7 +30,7 @@ tailscale_tags:
 libvirt_cluster_uri: qemu:///system
 libvirt_cluster_pool_name: aerial-pool
 libvirt_cluster_pool_path: /var/lib/libvirt/images/aerial-cluster
-libvirt_cluster_base_image_src: ""
+libvirt_cluster_base_image_src: /var/lib/libvirt/images/resolute-server-cloudimg-amd64.img
 libvirt_cluster_base_vol_name: resolute-base.qcow2
 libvirt_cluster_osinfo: ubuntu24.04
 libvirt_cluster_network:
@@ -45,28 +45,28 @@ libvirt_cluster_nodes:
   - name: aerial-gateway
     role: gateway
     ip: 10.43.0.10
-    mac: "52:54:00:00:00:10"
+    mac: "52:54:00:2b:00:10"
     vcpus: 2
     memory_mb: 2048
     disk_gb: 20
   - name: aerial-controller
     role: controller
     ip: 10.43.0.11
-    mac: "52:54:00:00:00:11"
+    mac: "52:54:00:2b:00:11"
     vcpus: 2
     memory_mb: 2048
     disk_gb: 30
   - name: aerial-node01
     role: compute
     ip: 10.43.0.21
-    mac: "52:54:00:00:00:15"
+    mac: "52:54:00:2b:00:15"
     vcpus: 4
     memory_mb: 8192
     disk_gb: 20
   - name: aerial-node02
     role: compute
     ip: 10.43.0.22
-    mac: "52:54:00:00:00:16"
+    mac: "52:54:00:2b:00:16"
     vcpus: 4
     memory_mb: 8192
     disk_gb: 20

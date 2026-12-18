@@ -5,7 +5,7 @@ from clusty_core.config import McpMode, load_context
 
 _env = Environment(
     loader=PackageLoader("clusty_mcp", "templates"),
-    autoescape=False,
+    autoescape=False,  # noqa: S701
     undefined=StrictUndefined,
     trim_blocks=True,
     lstrip_blocks=True,
@@ -35,7 +35,7 @@ def register_prompts(mcp: MCPServer, mode: McpMode) -> None:
                     partition=config.slurm.partition,
                     workload=workload,
                     compute=compute,
-                    alloc_mem_mb=int(compute.memory_mb * 0.85),
+                    alloc_mem_mb=compute.allocatable_memory_mb,
                     nodes=nodes,
                     runtime=runtime,
                 )
@@ -43,11 +43,13 @@ def register_prompts(mcp: MCPServer, mode: McpMode) -> None:
             @mcp.prompt()
             def triage_failed_job(job_id: str) -> str:
                 """Guide diagnosing a failed, OOM, or timed-out Slurm job."""
-                return _render("triage_failed_job", job_id=job_id)
+                cluster_name = load_context().config.cluster.name
+                return _render("triage_failed_job", cluster_name=cluster_name, job_id=job_id)
 
         case McpMode.ADMIN:
 
             @mcp.prompt()
             def cluster_health_audit(hours: int = 24) -> str:
                 """Guide auditing aerial-cluster health, Slurm state, and user quota capacity."""
-                return _render("cluster_health_audit", hours=hours)
+                cluster_name = load_context().config.cluster.name
+                return _render("cluster_health_audit", cluster_name=cluster_name, hours=hours)

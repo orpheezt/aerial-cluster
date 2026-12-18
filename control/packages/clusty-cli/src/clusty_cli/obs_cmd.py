@@ -17,8 +17,8 @@ obs_app = typer.Typer(
 @obs_app.command("up")
 def cmd_obs_up() -> None:
     """Start or recreate the standalone observability Podman pod."""
-    ctx = load_context()
-    with cli_errors(RuntimeError, CommandError):
+    with cli_errors(RuntimeError, CommandError, ValueError, OSError):
+        ctx = load_context()
         obs_up(ctx)
     print_success(
         f"Observability pod started. Grafana: {ctx.config.observability.grafana_root_url}"
@@ -28,14 +28,23 @@ def cmd_obs_up() -> None:
 @obs_app.command("down")
 def cmd_obs_down() -> None:
     """Stop and remove the standalone observability Podman pod (preserves data)."""
-    obs_down(load_context())
-    print_success("Observability pod stopped.")
+    with cli_errors(ValueError, OSError, CommandError):
+        ctx = load_context()
+        stopped = obs_down(ctx)
+    if stopped:
+        print_success("Observability pod stopped.")
+    else:
+        console.print(
+            f"[yellow]Note:[/yellow] No local pod to stop (observability.mode is "
+            f"'{ctx.config.observability.mode}')."
+        )
 
 
 @obs_app.command("status")
 def cmd_obs_status() -> None:
     """Show readiness of Prometheus, Loki, and Grafana."""
-    render_obs_status(obs_status(load_context().config))
+    with cli_errors(ValueError, OSError):
+        render_obs_status(obs_status(load_context().config))
 
 
 @obs_app.command("logs")
@@ -46,5 +55,6 @@ def cmd_obs_logs(
     tail: Annotated[int, typer.Option("--tail", "-n", help="Number of lines to display")] = 50,
 ) -> None:
     """Show recent logs from an observability container."""
-    output = obs_logs(load_context().config, container=container, tail=tail)
+    with cli_errors(ValueError, OSError, CommandError):
+        output = obs_logs(load_context().config, container=container, tail=tail)
     console.print(output or "[dim](no logs)[/dim]")

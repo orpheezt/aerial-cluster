@@ -1,6 +1,8 @@
 # MCP Server & Agent Skills
 
-`clusty-mcp` connects AI agents to the cluster in two modes: `admin` for read-only operations and `user` for running jobs. Install the CLI first (`uv tool install -e ./control/packages/clusty-cli`) and set `CLUSTY_ROOT` to your checkout path.
+`clusty-mcp` connects AI agents to the cluster in two modes: `admin` for read-only operations and `user` for running jobs. Install the MCP server (`uv tool install -e ./control/packages/clusty-mcp`, or run `clusty mcp --mode <admin|user>`) and set `CLUSTY_ROOT` to your checkout path.
+
+> **Security note**: `clusty-mcp --mode user` runs on the operator's host and connects to `gateway` via `.state/id_ed25519` as `cluster.admin_user`. Use `stdio` transport (default) for local agent sessions; if using `--transport sse` or `streamable-http`, bind to localhost or front with an authenticated proxy.
 
 ## MCP Setup
 
@@ -64,5 +66,4 @@ claude mcp add aerial-cluster-admin -e CLUSTY_ROOT=/path/to/aerial-cluster -- cl
 ```bash
 ln -s /path/to/aerial-cluster/skills/hpc-user ~/.agents/skills/hpc-user
 ln -s /path/to/aerial-cluster/skills/hpc-admin ~/.agents/skills/hpc-admin
-cd control && uvx library-skills --all -y
 ```

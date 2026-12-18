@@ -29,6 +29,8 @@
       }}
   roles:
     - role: base_node
+      vars:
+        base_node_unattended_upgrades: "{{ inventory_hostname not in (groups['compute'] | default([])) }}"
       tags: [base]
     - role: pqc_hardening
       tags: [base, security, pqc]

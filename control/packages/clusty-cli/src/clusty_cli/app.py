@@ -25,7 +25,6 @@ from clusty_core.observability import obs_status, obs_up
 from clusty_core.render import render_all
 from clusty_core.runner import CommandError
 from clusty_core.verify import verify_cluster
-from clusty_mcp.server import run_mcp_server
 
 app = typer.Typer(
     name="clusty",
@@ -47,11 +46,12 @@ def cmd_init(
     force: Annotated[bool, typer.Option("--force", help="Overwrite existing clusty.toml")] = False,
 ) -> None:
     """Create a local `clusty.toml` from built-in defaults."""
-    ctx = load_context()
-    if ctx.paths.config_file.is_file() and not force:
-        print_error(f"{ctx.paths.config_file} already exists. Pass --force to overwrite.")
-        raise typer.Exit(1)
-    ctx.paths.config_file.write_text(default_config_toml(), encoding="utf-8")
+    with cli_errors(OSError, ValueError):
+        ctx = load_context()
+        if ctx.paths.config_file.is_file() and not force:
+            print_error(f"{ctx.paths.config_file} already exists. Pass --force to overwrite.")
+            raise typer.Exit(1)
+        ctx.paths.config_file.write_text(default_config_toml(), encoding="utf-8")
     print_success(
         f"Created {ctx.paths.config_file}. Edit it and run 'clusty render' or 'clusty up'."
     )
@@ -60,7 +60,8 @@ def cmd_init(
 @app.command("render")
 def cmd_render() -> None:
     """Validate `clusty.toml` and generate Ansible + observability files in `.state/generated/`."""
-    result = render_all(load_context())
+    with cli_errors(ValueError, OSError):
+        result = render_all(load_context())
     print_success(f"Rendered inventory   -> {result.inventory_file}")
     print_success(f"Rendered vars        -> {result.vars_file}")
     print_success(f"Rendered Alloy conf  -> {result.alloy_config_file}")
@@ -87,20 +88,26 @@ def cmd_up(
         print_error("Cannot combine --provision-only and --configure-only.")
         raise typer.Exit(1)
 
-    ctx = load_context()
     extra = ["--tags", tags] if tags else None
-    with cli_errors(CommandError, RuntimeError, ValueError):
+    with cli_errors(CommandError, RuntimeError, ValueError, OSError):
+        ctx = load_context()
         cluster_up(
             ctx,
             provision=not configure_only,
             configure=not provision_only,
             ansible_args=extra,
         )
-        if with_obs and ctx.config.observability.mode is ObservabilityMode.STANDALONE:
-            obs_up(ctx)
-            print_success(
-                f"Observability pod started ({ctx.config.observability.grafana_root_url})."
-            )
+        if with_obs:
+            if ctx.config.observability.mode is ObservabilityMode.STANDALONE:
+                obs_up(ctx)
+                print_success(
+                    f"Observability pod started ({ctx.config.observability.grafana_root_url})."
+                )
+            else:
+                console.print(
+                    f"[yellow]Note:[/yellow] --with-obs skipped because observability.mode is "
+                    f"'{ctx.config.observability.mode}'."
+                )
     print_success("Cluster converged.")
 
 
@@ -116,19 +123,19 @@ def cmd_down(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip confirmation prompt")] = False,
 ) -> None:
     """Gracefully shut down VMs, or tear down the cluster with `--destroy`."""
-    ctx = load_context()
-    if destroy:
-        if not yes and not typer.confirm(
-            f"Destroy all VMs, overlay disks, and network for '{ctx.config.cluster.name}'?"
-        ):
-            console.print("Aborted.")
-            return
-        with cli_errors(CommandError):
+    with cli_errors(ValueError, OSError, CommandError):
+        ctx = load_context()
+        if destroy:
+            if not yes and not typer.confirm(
+                f"Destroy all VMs, overlay disks, and network for '{ctx.config.cluster.name}'?"
+            ):
+                console.print("Aborted.")
+                return
             cluster_destroy(ctx)
-        print_success("Cluster destroyed (cached base image preserved).")
-        return
+            print_success("Cluster destroyed (cached base image preserved).")
+            return
 
-    results = cluster_down(ctx)
+        results = cluster_down(ctx)
     for name, state in results:
         console.print(f"  [cyan]{name}[/cyan]: {state}")
 
@@ -136,14 +143,16 @@ def cmd_down(
 @app.command("status")
 def cmd_status() -> None:
     """Display VM states, Tailscale gateway, Slurm partitions/queue, and observability health."""
-    ctx = load_context()
-    render_cluster_status(get_cluster_status(ctx), obs_status(ctx.config))
+    with cli_errors(ValueError, OSError):
+        ctx = load_context()
+        render_cluster_status(get_cluster_status(ctx), obs_status(ctx.config))
 
 
 @app.command("verify")
 def cmd_verify() -> None:
     """Verify PQC SSH/TLS hardening, Slurm auth key, UFW firewalls, and OpenMetrics."""
-    results = verify_cluster(load_context())
+    with cli_errors(ValueError, OSError):
+        results = verify_cluster(load_context())
     render_verify_results(results)
     if not all(r.passed for r in results):
         raise typer.Exit(1)
@@ -157,8 +166,8 @@ def cmd_ssh(
     command: Annotated[list[str] | None, typer.Argument(help="Optional remote command")] = None,
 ) -> None:
     """Open an SSH session or run a command on a cluster node."""
-    ctx = load_context()
-    with cli_errors(KeyError, FileNotFoundError):
+    with cli_errors(KeyError, FileNotFoundError, ValueError, OSError):
+        ctx = load_context()
         exec_ssh(ctx, node, command)
 
 
@@ -170,4 +179,6 @@ def cmd_mcp(
     ] = McpMode.ADMIN,
 ) -> None:
     """Start the aerial-cluster MCP stdio server for AI agents."""
+    from clusty_mcp.server import run_mcp_server
+
     run_mcp_server(mode=mode)

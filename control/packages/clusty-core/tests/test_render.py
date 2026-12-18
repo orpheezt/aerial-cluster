@@ -114,12 +114,14 @@ def test_render_all_defaults(tmp_path: Path) -> None:
     assert containers["prometheus"]["ports"][0]["hostPort"] == 9091
     assert containers["loki"]["ports"][0]["hostPort"] == 3101
     assert [p["hostPort"] for p in containers["alloy"]["ports"]] == [12346, 1515]
+    assert containers["alloy"]["ports"][1]["hostIP"] == "10.43.0.1"
     assert containers["grafana"]["ports"][0]["hostPort"] == 3010
 
     grafana_env = {item["name"]: item["value"] for item in containers["grafana"]["env"]}
     saved_password = paths.grafana_pass_file.read_text(encoding="utf-8").strip()
     assert len(saved_password) >= 16
-    assert grafana_env["GF_SECURITY_ADMIN_PASSWORD"] == saved_password
+    assert "GF_SECURITY_ADMIN_PASSWORD" not in grafana_env
+    assert grafana_env["GF_SECURITY_ADMIN_PASSWORD__FILE"] == "/run/secrets/grafana_admin_password"
     assert grafana_env["GF_SERVER_ROOT_URL"] == "http://127.0.0.1:3010"
     assert grafana_env["GF_PUBLIC_DASHBOARDS_ENABLED"] == "true"
 
@@ -191,10 +193,11 @@ def test_render_all_custom_topology_and_idempotent_password(tmp_path: Path) -> N
     assert containers["prometheus"]["ports"][0]["hostPort"] == 9099
     assert containers["loki"]["ports"][0]["hostPort"] == 3199
     assert [p["hostPort"] for p in containers["alloy"]["ports"]] == [12399, 1599]
+    assert containers["alloy"]["ports"][1]["hostIP"] == "10.88.5.1"
     assert containers["grafana"]["ports"][0]["hostPort"] == 3099
     grafana_env = {item["name"]: item["value"] for item in containers["grafana"]["env"]}
     assert grafana_env["GF_SERVER_ROOT_URL"] == "https://grafana.example.ts.net"
-    assert grafana_env["GF_SECURITY_ADMIN_PASSWORD"] == first_pw
+    assert grafana_env["GF_SECURITY_ADMIN_PASSWORD__FILE"] == "/run/secrets/grafana_admin_password"
 
 
 def test_render_all_disabled_observability_sets_syslog_flag(tmp_path: Path) -> None:

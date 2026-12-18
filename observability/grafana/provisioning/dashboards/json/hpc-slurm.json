@@ -58,7 +58,7 @@
       "type": "stat",
       "targets": [
         {
-          "expr": "sum(slurm_partition_nodes{job=\"hpc-slurm\"} - slurm_partition_nodes_down{job=\"hpc-slurm\"} - slurm_partition_nodes_drain{job=\"hpc-slurm\"})",
+          "expr": "(sum(slurm_partition_nodes{job=\"hpc-slurm\"}) or vector(0)) - (sum(slurm_partition_nodes_down{job=\"hpc-slurm\"}) or vector(0)) - (sum(slurm_partition_nodes_drain{job=\"hpc-slurm\"}) or vector(0))",
           "refId": "A"
         }
       ]
@@ -142,7 +142,7 @@
       "type": "stat",
       "targets": [
         {
-          "expr": "sum(slurm_jobs_failed{job=\"hpc-slurm\"} + slurm_jobs_outofmemory{job=\"hpc-slurm\"} + slurm_jobs_timeout{job=\"hpc-slurm\"})",
+          "expr": "(sum(slurm_jobs_failed{job=\"hpc-slurm\"}) or vector(0)) + (sum(slurm_jobs_outofmemory{job=\"hpc-slurm\"}) or vector(0)) + (sum(slurm_jobs_timeout{job=\"hpc-slurm\"}) or vector(0))",
           "refId": "A"
         }
       ]
@@ -225,12 +225,12 @@
       "gridPos": { "h": 5, "w": 12, "x": 12, "y": 4 },
       "id": 13,
       "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "title": "Filesystem Usage (Root Overlay)",
+      "title": "Filesystem Usage (/, /shared, /home)",
       "type": "bargauge",
       "targets": [
         {
-          "expr": "100 * (1 - node_filesystem_avail_bytes{job=\"hpc-node\", mountpoint=\"/\", fstype!=\"tmpfs\"} / node_filesystem_size_bytes{job=\"hpc-node\", mountpoint=\"/\", fstype!=\"tmpfs\"})",
-          "legendFormat": "{{node}}",
+          "expr": "100 * (1 - node_filesystem_avail_bytes{job=\"hpc-node\", mountpoint=~\"/|/shared|/home\", fstype!=\"tmpfs\", node=~\"$node\"} / node_filesystem_size_bytes{job=\"hpc-node\", mountpoint=~\"/|/shared|/home\", fstype!=\"tmpfs\", node=~\"$node\"})",
+          "legendFormat": "{{node}} ({{mountpoint}})",
           "refId": "A"
         }
       ]
@@ -261,7 +261,7 @@
         { "expr": "sum(slurm_jobs_pending{job=\"hpc-slurm\"})", "legendFormat": "Pending", "refId": "B" },
         { "expr": "sum(slurm_jobs_completed{job=\"hpc-slurm\"})", "legendFormat": "Completed", "refId": "C" },
         { "expr": "sum(slurm_jobs_cancelled{job=\"hpc-slurm\"})", "legendFormat": "Cancelled", "refId": "D" },
-        { "expr": "sum(slurm_jobs_failed{job=\"hpc-slurm\"} + slurm_jobs_outofmemory{job=\"hpc-slurm\"} + slurm_jobs_timeout{job=\"hpc-slurm\"})", "legendFormat": "Failed / OOM / Timeout", "refId": "E" }
+        { "expr": "(sum(slurm_jobs_failed{job=\"hpc-slurm\"}) or vector(0)) + (sum(slurm_jobs_outofmemory{job=\"hpc-slurm\"}) or vector(0)) + (sum(slurm_jobs_timeout{job=\"hpc-slurm\"}) or vector(0))", "legendFormat": "Failed / OOM / Timeout", "refId": "E" }
       ]
     },
     {
@@ -474,7 +474,21 @@
   "refresh": "15s",
   "schemaVersion": 39,
   "tags": ["hpc", "slurm", "aerial-cluster"],
-  "templating": { "list": [] },
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": true, "text": "All", "value": "$__all" },
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "definition": "label_values(up{job=\"hpc-node\"}, node)",
+        "includeAll": true,
+        "multi": true,
+        "name": "node",
+        "query": { "qryType": 1, "query": "label_values(up{job=\"hpc-node\"}, node)" },
+        "refresh": 2,
+        "type": "query"
+      }
+    ]
+  },
   "time": { "from": "now-1h", "to": "now" },
   "title": "HPC Cluster (Slurm)",
   "uid": "hpc-slurm",

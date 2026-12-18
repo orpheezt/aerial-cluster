@@ -1,7 +1,7 @@
 import re
 import shlex
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -12,6 +12,7 @@ RESERVED_USERS = frozenset(
     {"root", "hpc", "slurm", "ubuntu", "admin", "daemon", "nobody", "www-data"}
 )
 USERNAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
+ACCOUNT_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 PUBKEY_PREFIXES = (
     "ssh-ed25519 ",
     "sk-ssh-ed25519@openssh.com ",
@@ -34,8 +35,8 @@ class ClusterUserRecord(BaseModel):
     active_jobs: int
 
 
-def validate_username(username: str) -> str:
-    if username in RESERVED_USERS:
+def validate_username(username: str, *, extra_reserved: Iterable[str] = ()) -> str:
+    if username in RESERVED_USERS or username in extra_reserved:
         msg = f"Username '{username}' is reserved."
         raise ValueError(msg)
     if not USERNAME_RE.match(username):
@@ -45,6 +46,16 @@ def validate_username(username: str) -> str:
         )
         raise ValueError(msg)
     return username
+
+
+def validate_account(account: str) -> str:
+    if not ACCOUNT_RE.fullmatch(account):
+        msg = (
+            f"Invalid Slurm account '{account}'. Use 1-32 lowercase letters, digits, '-' or '_', "
+            "starting with a letter."
+        )
+        raise ValueError(msg)
+    return account
 
 
 def resolve_pubkeys(pubkey: str | None = None, pubkey_file: Path | None = None) -> list[str]:
@@ -118,13 +129,17 @@ def _allocate_uid(ctx: ClusterContext, username: str) -> int:
     if existing.isdigit():
         return int(existing)
 
-    passwd_out = ctx.controller_ssh(
-        f"awk -F: '$3 >= {MIN_UID} && $3 < 60000 {{print $3}}' /etc/passwd"
+    ids_out = ctx.controller_ssh(
+        f"awk -F: '$3 >= {MIN_UID} && $3 < 60000 {{print $3}}' /etc/passwd /etc/group"
     ).stdout
-    used = {int(line) for line in passwd_out.splitlines() if line.strip().isdigit()}
+    used = {int(line) for line in ids_out.splitlines() if line.strip().isdigit()}
+    used.add(ctx.config.cluster.admin_uid)
     uid = MIN_UID
     while uid in used:
         uid += 1
+    if uid >= 60000:
+        msg = "No available UIDs remaining in range 2100..59999."
+        raise RuntimeError(msg)
     return uid
 
 
@@ -165,7 +180,14 @@ def add_user(
     max_jobs: int = 4,
     account: str = "workshop",
 ) -> ClusterUserRecord:
-    validate_username(username)
+    validate_username(username, extra_reserved=(ctx.config.cluster.admin_user,))
+    validate_account(account)
+    if cpus < 1:
+        msg = f"cpus must be >= 1, got {cpus}."
+        raise ValueError(msg)
+    if max_jobs < 1:
+        msg = f"max_jobs must be >= 1, got {max_jobs}."
+        raise ValueError(msg)
     if isinstance(pubkey, str):
         clean_keys = resolve_pubkeys(pubkey=pubkey)
     else:
@@ -203,11 +225,11 @@ internal_pub="$(sudo cat /home/{u}/.ssh/id_ed25519.pub)"
 sudo chown {u}:{u} /home/{u}/.ssh/authorized_keys
 sudo chmod 0600 /home/{u}/.ssh/authorized_keys
 
-if ! sudo sacctmgr -n list account format=Account | awk '{{print $1}}' | grep -qx {acc}; then
+if ! sudo sacctmgr -n -P list account format=Account | grep -Fqx -- {acc}; then
   sudo sacctmgr -i add account {acc} \
     Description={acc_desc} Organization={acc_org} >/dev/null
 fi
-if ! sudo sacctmgr -n list user format=User | awk '{{print $1}}' | grep -qx {u}; then
+if ! sudo sacctmgr -n -P list user format=User | grep -Fqx -- {u}; then
   sudo sacctmgr -i add user {u} DefaultAccount={acc} >/dev/null
 fi
 sudo sacctmgr -i modify user {u} set MaxTRES=cpu={cpus},mem={mem_val} MaxJobs={max_jobs} >/dev/null
@@ -234,12 +256,12 @@ def remove_user(
     username: str,
     purge_home: bool = False,
 ) -> None:
-    validate_username(username)
+    validate_username(username, extra_reserved=(ctx.config.cluster.admin_user,))
     u = shlex.quote(username)
 
     ctrl_pre = f"""set -euo pipefail
 sudo scancel -u {u} 2>/dev/null || true
-if sudo sacctmgr -n list user format=User | awk '{{print $1}}' | grep -qx {u}; then
+if sudo sacctmgr -n -P list user format=User | grep -Fqx -- {u}; then
   sudo sacctmgr -i delete user {u} >/dev/null
 fi
 """
@@ -258,10 +280,11 @@ def list_users(ctx: ClusterContext) -> list[ClusterUserRecord]:
         f"awk -F: '$3 >= {MIN_UID} && $3 < 60000 {{print $1, $3}}' /etc/passwd"
     ).stdout
 
+    admin_user = ctx.config.cluster.admin_user
     users: list[tuple[str, int]] = []
     for line in passwd_out.splitlines():
         parts = line.split()
-        if len(parts) == 2 and parts[1].isdigit():
+        if len(parts) == 2 and parts[1].isdigit() and parts[0] != admin_user:
             users.append((parts[0], int(parts[1])))
     if not users:
         return []

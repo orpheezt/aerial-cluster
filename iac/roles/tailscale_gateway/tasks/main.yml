@@ -1,9 +1,11 @@
 ---
-- name: Allow inbound traffic on tailscale0 in UFW
+- name: Allow SSH on tailscale0 in UFW
   community.general.ufw:
     rule: allow
     interface: tailscale0
     direction: in
+    port: "22"
+    proto: tcp
   when: tailscale_manage_firewall | bool
 
 - name: Install Tailscale via official install script
@@ -11,6 +13,7 @@
     set -euo pipefail
     curl -fsSL https://tailscale.com/install.sh | sh
   args:
+    executable: /bin/bash
     creates: /usr/bin/tailscale
 
 - name: Enable and start tailscaled
@@ -46,24 +49,51 @@
   changed_when: false
   failed_when: false
 
-- name: Bring up Tailscale on gateway
-  ansible.builtin.command:
-    cmd: >-
-      tailscale up --ssh={{ 'true' if (tailscale_ssh_enabled | bool) else 'false' }}
-      --hostname={{ tailscale_hostname }}
-      {% if tailscale_tags | length > 0 %}--advertise-tags={{ tailscale_tags | join(',') }}{% endif %}
-      --authkey={{ _resolved_ts_authkey }}
+- name: Determine if Tailscale is already running
+  ansible.builtin.set_fact:
+    _ts_is_running: >-
+      {{
+        (_ts_status_raw.rc == 0)
+        and ((_ts_status_raw.stdout | trim | length) > 0)
+        and (((_ts_status_raw.stdout | from_json).BackendState | default('')) == 'Running')
+      }}
+
+- name: Bring up Tailscale on gateway using temporary authkey file
   when:
     - _resolved_ts_authkey | length > 0
-    - (_ts_status_raw.rc != 0) or ((_ts_status_raw.stdout | from_json).BackendState | default('') != 'Running')
-  no_log: true
+    - not (_ts_is_running | bool)
+  block:
+    - name: Write temporary Tailscale authkey file
+      ansible.builtin.copy:
+        content: "{{ _resolved_ts_authkey }}\n"
+        dest: /run/tailscale-authkey.tmp
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Authenticate Tailscale on gateway
+      ansible.builtin.command:
+        cmd: >-
+          tailscale up --ssh={{ 'true' if (tailscale_ssh_enabled | bool) else 'false' }}
+          --hostname={{ tailscale_hostname }}
+          {% if tailscale_tags | length > 0 %}--advertise-tags={{ tailscale_tags | join(',') }}{% endif %}
+          --auth-key=file:/run/tailscale-authkey.tmp
+      no_log: true
+  always:
+    - name: Remove temporary Tailscale authkey file
+      ansible.builtin.file:
+        path: /run/tailscale-authkey.tmp
+        state: absent
 
 - name: Remind operator to authenticate Tailscale interactively if no auth key was supplied
   ansible.builtin.debug:
     msg: >-
       Tailscale is installed on {{ tailscale_hostname }}.
       Authenticate interactively on {{ inventory_hostname }} with:
-      sudo tailscale up --ssh={{ 'true' if (tailscale_ssh_enabled | bool) else 'false' }} --hostname={{ tailscale_hostname }}
+      sudo tailscale up --ssh={{ 'true' if (tailscale_ssh_enabled | bool) else 'false' }}
+      --hostname={{ tailscale_hostname }}
+      {% if tailscale_tags | length > 0 %}--advertise-tags={{ tailscale_tags | join(',') }}{% endif %}
   when:
     - _resolved_ts_authkey | length == 0
-    - (_ts_status_raw.rc != 0) or ((_ts_status_raw.stdout | from_json).BackendState | default('') != 'Running')
+    - not (_ts_is_running | bool)

@@ -1,0 +1,47 @@
+groups:
+  - name: hpc-cluster-health
+    rules:
+      - alert: HpcNodeDown
+        expr: up{job="hpc-node"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HPC node {{ $labels.node }} is unreachable"
+          description: "node_exporter on {{ $labels.node }} ({{ $labels.role }}) has been down for 2 minutes."
+
+      - alert: SlurmControllerMetricsDown
+        expr: up{job="hpc-slurm", endpoint="nodes"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Slurm controller OpenMetrics endpoint is down"
+          description: "Unable to scrape slurmctld /metrics/nodes on {{ $labels.node }} for 2 minutes."
+
+      - alert: SlurmComputeNodesUnavailable
+        expr: ((sum(slurm_partition_nodes_down{job="hpc-slurm"}) or vector(0)) + (sum(slurm_partition_nodes_drain{job="hpc-slurm"}) or vector(0))) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slurm compute nodes are DOWN or DRAINED"
+          description: "{{ $value }} compute node(s) have been in DOWN or DRAIN state for 5 minutes."
+
+      - alert: HpcFilesystemHighUsage
+        expr: 100 * (1 - node_filesystem_avail_bytes{job="hpc-node", mountpoint=~"/|/shared|/home", fstype!="tmpfs"} / node_filesystem_size_bytes{job="hpc-node", mountpoint=~"/|/shared|/home", fstype!="tmpfs"}) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High disk usage on {{ $labels.node }} ({{ $labels.mountpoint }})"
+          description: "Filesystem {{ $labels.mountpoint }} on {{ $labels.node }} is {{ printf \"%.1f\" $value }}% full."
+
+      - alert: HpcHighMemoryPressure
+        expr: 100 * (1 - node_memory_MemAvailable_bytes{job="hpc-node"} / node_memory_MemTotal_bytes{job="hpc-node"}) > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.node }}"
+          description: "Memory utilization on {{ $labels.node }} has exceeded 90% ({{ printf \"%.1f\" $value }}%) for 5 minutes."

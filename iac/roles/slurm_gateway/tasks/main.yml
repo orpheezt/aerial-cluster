@@ -5,10 +5,12 @@
       - slurm_controller_host | length > 0
     fail_msg: "slurm_controller_host must be set (or define a 'controller' inventory group)."
 
-- name: Allow cluster subnet traffic in UFW for srun stdio callbacks
+- name: Allow srun stdio callback port range in UFW from cluster subnet
   community.general.ufw:
     rule: allow
     from_ip: "{{ slurm_network_cidr }}"
+    port: "{{ slurm_srun_port_range | replace('-', ':') }}"
+    proto: tcp
   when: slurm_gateway_manage_firewall | bool
 
 - name: Install slurm-client and sackd

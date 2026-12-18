@@ -45,24 +45,34 @@ def build_ssh_base_cmd(
     host_ip: str,
     *,
     connect_timeout: int = 5,
+    known_hosts_file: Path | None = None,
+    batch_mode: bool = False,
 ) -> list[str]:
     if not ssh_key.is_file():
         msg = f"Cluster SSH key not found at {ssh_key}. Run 'clusty up' first."
         raise FileNotFoundError(msg)
-    return [
+    if known_hosts_file is not None:
+        known_hosts_file.parent.mkdir(parents=True, exist_ok=True)
+        known_hosts_opt = str(known_hosts_file)
+    else:
+        known_hosts_opt = "/dev/null"
+    cmd = [
         "ssh",
         "-i",
         str(ssh_key),
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=accept-new",
         "-o",
-        "UserKnownHostsFile=/dev/null",
+        f"UserKnownHostsFile={known_hosts_opt}",
         "-o",
         f"ConnectTimeout={connect_timeout}",
         "-o",
         "LogLevel=ERROR",
-        f"{admin_user}@{host_ip}",
     ]
+    if batch_mode:
+        cmd.extend(["-o", "BatchMode=yes"])
+    cmd.append(f"{admin_user}@{host_ip}")
+    return cmd
 
 
 def ssh_run(
@@ -71,21 +81,34 @@ def ssh_run(
     host_ip: str,
     remote_cmd: str,
     *,
+    known_hosts_file: Path | None = None,
     stdin_data: str | None = None,
     check: bool = True,
     timeout: int = 30,
 ) -> subprocess.CompletedProcess[str]:
-    cmd = [*build_ssh_base_cmd(ssh_key, admin_user, host_ip), remote_cmd]
+    cmd = [
+        *build_ssh_base_cmd(
+            ssh_key,
+            admin_user,
+            host_ip,
+            known_hosts_file=known_hosts_file,
+            batch_mode=True,
+        ),
+        remote_cmd,
+    ]
     return run_cmd(cmd, stdin_data=stdin_data, capture=True, check=check, timeout=timeout)
 
 
 def virsh_readonly_states(uri: str) -> dict[str, str]:
-    proc = run_cmd(
-        ["virsh", "-c", uri, "--readonly", "list", "--all"],
-        capture=True,
-        check=False,
-        timeout=10,
-    )
+    try:
+        proc = run_cmd(
+            ["virsh", "-c", uri, "--readonly", "list", "--all"],
+            capture=True,
+            check=False,
+            timeout=10,
+        )
+    except FileNotFoundError, subprocess.TimeoutExpired:
+        return {}
     if proc.returncode != 0:
         return {}
     states: dict[str, str] = {}

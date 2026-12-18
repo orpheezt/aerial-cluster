@@ -8,7 +8,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from clusty_core.runner import ssh_run
 
@@ -94,6 +94,10 @@ class ComputeNodesResources(SingleNodeResources):
     memory_mb: int = Field(default=8192, ge=512, le=524288)
     disk_gb: int = Field(default=20, ge=8, le=4096)
 
+    @property
+    def allocatable_memory_mb(self) -> int:
+        return int(self.memory_mb * 0.85)
+
 
 class NodesSettings(BaseModel):
     gateway: SingleNodeResources = Field(default_factory=SingleNodeResources)
@@ -123,6 +127,12 @@ class ObservabilitySettings(BaseModel):
     syslog_port: int = Field(default=1515, ge=1024, le=65535)
     grafana_root_url: str = "http://127.0.0.1:3010"
     external_grafana_secret: str = ""
+
+    @model_validator(mode="after")
+    def _sync_default_grafana_root_url(self) -> ObservabilitySettings:
+        if "grafana_root_url" not in self.model_fields_set:
+            self.grafana_root_url = f"http://127.0.0.1:{self.grafana_port}"
+        return self
 
     @property
     def grafana_local_url(self) -> str:
@@ -170,8 +180,10 @@ class ClustyConfig(BaseModel):
 
     @property
     def _mac_prefix(self) -> str:
-        third_octet = int(self.libvirt.network.network_address) >> 8 & 0xFF
-        return f"52:54:00:{third_octet:02x}:00"
+        addr = int(self.libvirt.network.network_address)
+        second_octet = (addr >> 16) & 0xFF
+        third_octet = (addr >> 8) & 0xFF
+        return f"52:54:00:{second_octet:02x}:{third_octet:02x}"
 
     @property
     def node_specs(self) -> list[NodeSpec]:
@@ -257,6 +269,10 @@ class WorkspacePaths:
         return self.state_dir / "id_ed25519"
 
     @property
+    def known_hosts(self) -> Path:
+        return self.state_dir / "known_hosts"
+
+    @property
     def grafana_pass_file(self) -> Path:
         return self.state_dir / "grafana.pass"
 
@@ -308,6 +324,7 @@ class ClusterContext:
             self.config.cluster.admin_user,
             host_ip,
             remote_cmd,
+            known_hosts_file=self.paths.known_hosts,
             stdin_data=stdin_data,
             check=check,
             timeout=timeout,

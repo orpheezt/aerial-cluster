@@ -22,8 +22,8 @@ def cmd_dashboard(
     ] = DashboardAction.STATUS,
 ) -> None:
     """Check, enable, or disable the read-only Grafana Public Dashboard."""
-    ctx = load_context()
-    with cli_errors(FileNotFoundError, RuntimeError, CommandError, OSError):
+    with cli_errors(FileNotFoundError, RuntimeError, CommandError, ValueError, OSError):
+        ctx = load_context()
         match action:
             case DashboardAction.ENABLE:
                 state = dashboard_enable(ctx)

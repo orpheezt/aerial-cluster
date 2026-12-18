@@ -11,6 +11,12 @@
   hosts: cluster
   gather_facts: false
   tasks:
+    - name: Wait for SSH authentication readiness
+      ansible.builtin.wait_for_connection:
+        connect_timeout: 5
+        sleep: 3
+        timeout: "{{ libvirt_cluster_ssh_wait_timeout | default(180) }}"
+
     - name: Wait for cloud-init to finish
       ansible.builtin.command:
         cmd: cloud-init status --wait

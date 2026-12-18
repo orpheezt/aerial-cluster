@@ -5,9 +5,10 @@
 #SBATCH --time=00:05:00
 #SBATCH --output=/shared/examples/hello_mpi.out
 
-set -euo pipefail
+set -eo pipefail
 source /etc/profile.d/lmod.sh
 source /etc/profile.d/z99-hpc-lmod.sh
 module load gcc openmpi
+set -u
 
 srun --mpi=pmix /shared/examples/hello_mpi

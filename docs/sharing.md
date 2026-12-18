@@ -45,10 +45,11 @@ clusty obs up && clusty share dashboard enable
 
 ## 4. Clean up
 
-Turn off the public dashboard, remove temporary accounts, and revoke the `aerial-gateway` invites in Tailscale:
+Turn off the public dashboard, stop serving Grafana over Tailscale, remove temporary accounts, and revoke the `aerial-gateway` invites in Tailscale:
 
 ```bash
 clusty share dashboard disable
+tailscale serve --https=8443 off
 clusty users workshop-clean --keys-dir ./keys --purge-home
 # Single user: clusty users remove alice --purge-home
 ```

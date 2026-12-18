@@ -1,4 +1,5 @@
 import argparse
+import sys
 from typing import Literal
 
 from mcp.server import MCPServer
@@ -49,6 +50,12 @@ def run_mcp_server(
     mode: McpMode | str = McpMode.ADMIN,
     transport: Literal["stdio", "sse", "streamable-http"] = "stdio",
 ) -> None:
+    if transport != "stdio":
+        print(
+            f"WARNING: Running clusty-mcp over '{transport}' transport without built-in "
+            "authentication or TLS. Bind only to localhost or front with an authenticated proxy.",
+            file=sys.stderr,
+        )
     server = create_mcp_server(mode=mode)
     server.run(transport=transport)
 

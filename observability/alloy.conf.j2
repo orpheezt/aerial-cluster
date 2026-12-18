@@ -15,28 +15,28 @@ prometheus.scrape "hpc_nodes" {
 }
 
 prometheus.scrape "hpc_slurm_nodes" {
-  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm", "endpoint" = "nodes" }]
   metrics_path    = "/metrics/nodes"
   forward_to      = [prometheus.remote_write.local.receiver]
   scrape_interval = "15s"
 }
 
 prometheus.scrape "hpc_slurm_jobs" {
-  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm", "endpoint" = "jobs" }]
   metrics_path    = "/metrics/jobs"
   forward_to      = [prometheus.remote_write.local.receiver]
   scrape_interval = "15s"
 }
 
 prometheus.scrape "hpc_slurm_partitions" {
-  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm", "endpoint" = "partitions" }]
   metrics_path    = "/metrics/partitions"
   forward_to      = [prometheus.remote_write.local.receiver]
   scrape_interval = "15s"
 }
 
 prometheus.scrape "hpc_slurm_scheduler" {
-  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm" }]
+  targets         = [{ "__address__" = "{{ controller.ip }}:6817", "cluster" = "{{ cluster_name }}", "node" = "{{ controller.name }}", "job" = "hpc-slurm", "endpoint" = "scheduler" }]
   metrics_path    = "/metrics/scheduler"
   forward_to      = [prometheus.remote_write.local.receiver]
   scrape_interval = "15s"

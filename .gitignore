@@ -2,9 +2,15 @@
 .state/
 .agents/
 clusty.toml
+.env
+.env.*
+*.pass
 *.secret
 *.key
 *.pem
+*.qcow2
+*.img
+*.log
 
 # Python / uv
 .venv/

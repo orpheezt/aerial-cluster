@@ -16,12 +16,36 @@ spec:
       securityContext:
         runAsUser: 0
         runAsGroup: 0
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
       args:
         - --config.file=/etc/prometheus/prometheus.yml
         - --storage.tsdb.path=/prometheus
         - --storage.tsdb.retention.time=30d
+        - --storage.tsdb.retention.size=5GB
         - --web.enable-remote-write-receiver
         - --web.enable-lifecycle
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+      readinessProbe:
+        httpGet:
+          path: /-/ready
+          port: 9090
+        initialDelaySeconds: 5
+        periodSeconds: 15
+      livenessProbe:
+        httpGet:
+          path: /-/healthy
+          port: 9090
+        initialDelaySeconds: 15
+        periodSeconds: 30
       ports:
         - containerPort: 9090
           hostIP: 127.0.0.1
@@ -29,6 +53,9 @@ spec:
       volumeMounts:
         - name: prom-config
           mountPath: /etc/prometheus/prometheus.yml
+          readOnly: true
+        - name: prom-alerts
+          mountPath: /etc/prometheus/alerts.yml
           readOnly: true
         - name: prom-data
           mountPath: /prometheus
@@ -38,8 +65,31 @@ spec:
       securityContext:
         runAsUser: 0
         runAsGroup: 0
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
       args:
         - -config.file=/etc/loki/local-config.yaml
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+      readinessProbe:
+        httpGet:
+          path: /ready
+          port: 3100
+        initialDelaySeconds: 10
+        periodSeconds: 15
+      livenessProbe:
+        httpGet:
+          path: /ready
+          port: 3100
+        initialDelaySeconds: 20
+        periodSeconds: 30
       ports:
         - containerPort: 3100
           hostIP: 127.0.0.1
@@ -56,16 +106,34 @@ spec:
       securityContext:
         runAsUser: 0
         runAsGroup: 0
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
       args:
         - run
         - --server.http.listen-addr=0.0.0.0:12345
         - --storage.path=/var/lib/alloy/data
         - /etc/alloy/config.alloy
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+      readinessProbe:
+        httpGet:
+          path: /-/ready
+          port: 12345
+        initialDelaySeconds: 5
+        periodSeconds: 15
       ports:
         - containerPort: 12345
           hostIP: 127.0.0.1
           hostPort: {{ obs.alloy_port }}
         - containerPort: {{ obs.syslog_port }}
+          hostIP: {{ host_gateway_ip }}
           hostPort: {{ obs.syslog_port }}
       volumeMounts:
         - name: alloy-config
@@ -79,17 +147,40 @@ spec:
       securityContext:
         runAsUser: 0
         runAsGroup: 0
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
       env:
         - name: GF_SECURITY_ADMIN_USER
           value: admin
-        - name: GF_SECURITY_ADMIN_PASSWORD
-          value: "{{ grafana_password }}"
+        - name: GF_SECURITY_ADMIN_PASSWORD__FILE
+          value: /run/secrets/grafana_admin_password
         - name: GF_SERVER_ROOT_URL
-          value: "{{ obs.grafana_root_url }}"
+          value: {{ obs.grafana_root_url | tojson }}
         - name: GF_USERS_ALLOW_SIGN_UP
           value: "false"
         - name: GF_PUBLIC_DASHBOARDS_ENABLED
           value: "true"
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+      readinessProbe:
+        httpGet:
+          path: /api/health
+          port: 3000
+        initialDelaySeconds: 10
+        periodSeconds: 15
+      livenessProbe:
+        httpGet:
+          path: /api/health
+          port: 3000
+        initialDelaySeconds: 20
+        periodSeconds: 30
       ports:
         - containerPort: 3000
           hostIP: 127.0.0.1
@@ -98,6 +189,9 @@ spec:
         - name: grafana-provisioning
           mountPath: /etc/grafana/provisioning
           readOnly: true
+        - name: grafana-admin-password
+          mountPath: /run/secrets/grafana_admin_password
+          readOnly: true
         - name: grafana-data
           mountPath: /var/lib/grafana
 
@@ -105,6 +199,10 @@ spec:
     - name: prom-config
       hostPath:
         path: {{ obs_dir }}/prometheus.yml
+        type: File
+    - name: prom-alerts
+      hostPath:
+        path: {{ obs_dir }}/alerts.yml
         type: File
     - name: prom-data
       hostPath:
@@ -130,6 +228,10 @@ spec:
       hostPath:
         path: {{ obs_dir }}/grafana/provisioning
         type: Directory
+    - name: grafana-admin-password
+      hostPath:
+        path: {{ grafana_pass_file }}
+        type: File
     - name: grafana-data
       hostPath:
         path: {{ obs_data_dir }}/grafana

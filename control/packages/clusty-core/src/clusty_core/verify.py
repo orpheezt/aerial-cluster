@@ -29,6 +29,7 @@ def _check_ssh_pqc_kex(ctx: ClusterContext) -> CheckResult:
     kex_alg: str | None = None
 
     try:
+        ctx.paths.known_hosts.parent.mkdir(parents=True, exist_ok=True)
         probe = run_cmd(
             [
                 "ssh",
@@ -36,9 +37,11 @@ def _check_ssh_pqc_kex(ctx: ClusterContext) -> CheckResult:
                 "-o",
                 "PreferredAuthentications=none",
                 "-o",
-                "StrictHostKeyChecking=no",
+                "BatchMode=yes",
                 "-o",
-                "UserKnownHostsFile=/dev/null",
+                "StrictHostKeyChecking=accept-new",
+                "-o",
+                f"UserKnownHostsFile={ctx.paths.known_hosts}",
                 "-o",
                 "ConnectTimeout=5",
                 f"{ctx.config.cluster.admin_user}@{ctx.config.gateway_node.ip}",
@@ -84,12 +87,15 @@ def _check_openssl_pqc_tls(ctx: ClusterContext) -> CheckResult:
     except _PROBE_ERRORS as exc:
         return CheckResult(name=name, passed=False, detail=str(exc))
 
+    active_cnf = "\n".join(
+        line.split("#", 1)[0] for line in cnf_out.splitlines() if line.split("#", 1)[0].strip()
+    )
     missing: list[str] = []
     if "MLKEM" not in kem_out:
         missing.append("MLKEM in openssl list -kem-algorithms")
-    if "X25519MLKEM768" not in cnf_out:
+    if "X25519MLKEM768" not in active_cnf:
         missing.append("X25519MLKEM768 in /etc/ssl/openssl.cnf")
-    if "TLSv1.3" not in cnf_out:
+    if "TLSv1.3" not in active_cnf:
         missing.append("TLSv1.3 in /etc/ssl/openssl.cnf")
 
     if missing:

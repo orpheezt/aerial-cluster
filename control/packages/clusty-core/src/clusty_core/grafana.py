@@ -39,6 +39,7 @@ def _get_grafana_password(ctx: ClusterContext) -> str:
             ],
             capture=True,
             check=True,
+            timeout=10,
         )
         return proc.stdout.strip()
 
@@ -61,13 +62,16 @@ def _grafana_request(
     password = _get_grafana_password(ctx)
     token = base64.b64encode(f"admin:{password}".encode()).decode("ascii")
     url = f"{ctx.config.observability.grafana_local_url}{api_path}"
+    if not url.startswith(("http://", "https://")):
+        msg = f"Unsupported Grafana URL scheme: {url}"
+        raise ValueError(msg)
     data = json.dumps(body).encode("utf-8") if body is not None else None
 
-    req = urllib.request.Request(url, data=data, method=method)
+    req = urllib.request.Request(url, data=data, method=method)  # noqa: S310
     req.add_header("Authorization", f"Basic {token}")
     req.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
             raw = resp.read().decode("utf-8")
             return resp.status, (json.loads(raw) if raw else {})
     except urllib.error.HTTPError as exc:
@@ -77,6 +81,9 @@ def _grafana_request(
         except json.JSONDecodeError:
             parsed = {"message": raw}
         return exc.code, parsed
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        msg = f"Failed to reach Grafana at {url}: {exc}"
+        raise RuntimeError(msg) from exc
 
 
 def dashboard_status(ctx: ClusterContext) -> PublicDashboardState:
@@ -88,11 +95,14 @@ def dashboard_status(ctx: ClusterContext) -> PublicDashboardState:
             share_url=_share_url(ctx.config, token),
             public_uid=str(existing.get("uid", "")),
         )
-    return PublicDashboardState(
-        enabled=False,
-        share_url=None,
-        public_uid=str(existing.get("uid")) if code == 200 and existing.get("uid") else None,
-    )
+    if code in (200, 404):
+        return PublicDashboardState(
+            enabled=False,
+            share_url=None,
+            public_uid=str(existing.get("uid")) if code == 200 and existing.get("uid") else None,
+        )
+    msg = f"Failed to query Grafana Public Dashboard status (HTTP {code}): {existing}"
+    raise RuntimeError(msg)
 
 
 def dashboard_enable(ctx: ClusterContext) -> PublicDashboardState:

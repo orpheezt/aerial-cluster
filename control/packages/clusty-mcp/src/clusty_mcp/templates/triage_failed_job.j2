@@ -1,4 +1,4 @@
-Diagnose Slurm job {{ job_id }} on aerial-cluster.
+Diagnose Slurm job {{ job_id }} on {{ cluster_name }}.
 
 Steps:
 1. Call `inspect_job(job_id='{{ job_id }}')` to retrieve accounting records and the stdout/stderr tail.

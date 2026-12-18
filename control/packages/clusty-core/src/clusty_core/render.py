@@ -1,3 +1,4 @@
+import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,18 @@ class RenderResult:
     pod_manifest_file: Path
 
 
+def _write_secret_file(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+    except Exception:
+        os.close(fd)
+        raise
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+
 def ensure_grafana_password(paths: WorkspacePaths) -> str:
     paths.state_dir.mkdir(parents=True, exist_ok=True)
     if paths.grafana_pass_file.is_file() and (
@@ -24,8 +37,7 @@ def ensure_grafana_password(paths: WorkspacePaths) -> str:
     ):
         return existing
     password = secrets.token_urlsafe(24)
-    paths.grafana_pass_file.write_text(f"{password}\n", encoding="utf-8")
-    paths.grafana_pass_file.chmod(0o600)
+    _write_secret_file(paths.grafana_pass_file, f"{password}\n")
     return password
 
 
@@ -132,7 +144,7 @@ def render_all(ctx: ClusterContext) -> RenderResult:
         encoding="utf-8",
     )
 
-    jinja_env = Environment(
+    jinja_env = Environment(  # noqa: S701
         loader=FileSystemLoader(str(paths.observability_dir)),
         undefined=StrictUndefined,
         keep_trailing_newline=True,
@@ -147,18 +159,18 @@ def render_all(ctx: ClusterContext) -> RenderResult:
     )
     paths.alloy_config_file.write_text(alloy_rendered, encoding="utf-8")
 
-    grafana_password = ensure_grafana_password(paths)
+    ensure_grafana_password(paths)
     pod_tpl = jinja_env.get_template("pod.yaml.j2")
     pod_rendered = pod_tpl.render(
         cluster_name=config.cluster.name,
+        host_gateway_ip=config.libvirt.host_gateway_ip,
         obs=config.observability,
         obs_dir=str(paths.observability_dir),
         obs_data_dir=str(paths.obs_data_dir),
         alloy_config_file=str(paths.alloy_config_file),
-        grafana_password=grafana_password,
+        grafana_pass_file=str(paths.grafana_pass_file),
     )
-    paths.pod_manifest_file.write_text(pod_rendered, encoding="utf-8")
-    paths.pod_manifest_file.chmod(0o600)
+    _write_secret_file(paths.pod_manifest_file, pod_rendered)
 
     return RenderResult(
         inventory_file=paths.inventory_file,

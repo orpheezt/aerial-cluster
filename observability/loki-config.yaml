@@ -25,7 +25,7 @@ query_range:
 
 schema_config:
   configs:
-    - from: 2026-12-01
+    - from: 2024-01-01
       store: tsdb
       object_store: filesystem
       schema: v13
@@ -38,6 +38,9 @@ limits_config:
   ingestion_rate_mb: 8
   ingestion_burst_size_mb: 16
   max_line_size: 256KB
+  max_streams_per_user: 5000
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
 
 compactor:
   working_directory: /loki/compactor

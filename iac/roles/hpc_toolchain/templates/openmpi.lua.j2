@@ -9,4 +9,4 @@ setenv("OMPI_MCA_btl_tcp_if_include", "{{ hpc_toolchain_mpi_cidr }}")
 setenv("PMIX_MCA_ptl_base_if_include", "{{ hpc_toolchain_mpi_cidr }}")
 {% endif %}
 prepend_path("PATH", "/usr/bin")
-prepend_path("LD_LIBRARY_PATH", "/usr/lib/x86_64-linux-gnu/openmpi/lib")
+prepend_path("LD_LIBRARY_PATH", "/usr/lib/{{ ansible_facts['architecture'] | default('x86_64') }}-linux-gnu/openmpi/lib")

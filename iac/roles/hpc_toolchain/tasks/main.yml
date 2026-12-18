@@ -23,6 +23,7 @@
         set -euo pipefail
         curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
       args:
+        executable: /bin/bash
         creates: /usr/local/bin/uv
       when: hpc_toolchain_install_uv | bool
 

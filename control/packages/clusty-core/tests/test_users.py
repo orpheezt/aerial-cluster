@@ -264,6 +264,7 @@ def test_obs_status_modes(
     status = observability.obs_status(cfg)
     assert status.mode is mode
     assert status.pod_state == expected_pod_state
-    assert status.prometheus_ready is True
-    assert status.loki_ready is True
-    assert status.grafana_ready is True
+    expected_ready = mode is not ObservabilityMode.DISABLED
+    assert status.prometheus_ready is expected_ready
+    assert status.loki_ready is expected_ready
+    assert status.grafana_ready is expected_ready

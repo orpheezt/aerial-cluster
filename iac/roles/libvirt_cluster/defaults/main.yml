@@ -9,7 +9,7 @@ libvirt_cluster_state_dir: "{{ cluster_state_dir | default(playbook_dir + '/.sta
 libvirt_cluster_uri: qemu:///system
 libvirt_cluster_pool_name: "{{ libvirt_cluster_name }}-pool"
 libvirt_cluster_pool_path: "/var/lib/libvirt/images/{{ libvirt_cluster_name }}-cluster"
-libvirt_cluster_base_image_src: /var/lib/libvirt/images/ubuntu-24.04-server-cloudimg-amd64.img
+libvirt_cluster_base_image_src: /var/lib/libvirt/images/resolute-server-cloudimg-amd64.img
 libvirt_cluster_base_vol_name: resolute-base.qcow2
 libvirt_cluster_osinfo: ubuntu24.04
 libvirt_cluster_ssh_wait_timeout: 180
