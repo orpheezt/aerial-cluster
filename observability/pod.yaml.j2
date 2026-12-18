@@ -113,7 +113,7 @@ spec:
       args:
         - run
         - --server.http.listen-addr=0.0.0.0:12345
-        - --storage.path=/var/lib/alloy/data
+        - --storage.path=/var/lib/alloy
         - /etc/alloy/config.alloy
       resources:
         requests:
@@ -140,7 +140,7 @@ spec:
           mountPath: /etc/alloy/config.alloy
           readOnly: true
         - name: alloy-data
-          mountPath: /var/lib/alloy/data
+          mountPath: /var/lib/alloy
 
     - name: grafana
       image: docker.io/grafana/grafana:13.4.0

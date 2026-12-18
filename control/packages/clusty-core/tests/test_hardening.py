@@ -140,6 +140,14 @@ def test_obs_logs_and_obs_down_validation(tmp_path: Path) -> None:
         observability.obs_logs(cfg, container="alloy", tail=0)
 
 
+def test_wait_for_http_ok_polls_until_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts = iter([False, False, True])
+    monkeypatch.setattr(observability, "_http_ok", lambda _url: next(attempts))
+    monkeypatch.setattr(observability.time, "sleep", lambda _s: None)
+
+    assert observability._wait_for_http_ok("http://127.0.0.1:3010/api/health", timeout=5.0) is True
+
+
 def test_validate_account_and_custom_reserved_admin() -> None:
     assert validate_account("workshop") == "workshop"
     with pytest.raises(ValueError, match="Invalid Slurm account"):

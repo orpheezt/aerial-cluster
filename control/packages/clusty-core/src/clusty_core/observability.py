@@ -1,5 +1,6 @@
 import shutil
 import subprocess
+import time
 import urllib.request
 
 from pydantic import BaseModel, ConfigDict
@@ -39,6 +40,16 @@ def _http_ok(url: str, timeout: float = 2.0) -> bool:
         return False
 
 
+def _wait_for_http_ok(url: str, *, timeout: float = 30.0, interval: float = 0.5) -> bool:
+    deadline = time.monotonic() + timeout
+    while True:
+        if _http_ok(url):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(interval)
+
+
 def syslog_firewall_open(port: int) -> bool | None:
     if shutil.which("firewall-cmd") is None:
         return None
@@ -66,7 +77,13 @@ def ensure_syslog_firewall(port: int) -> bool:
     return False
 
 
-def obs_up(ctx: ClusterContext, *, open_firewall: bool = True) -> None:
+def obs_up(
+    ctx: ClusterContext,
+    *,
+    open_firewall: bool = True,
+    wait_ready: bool = True,
+    ready_timeout: float = 30.0,
+) -> None:
     if ctx.config.observability.mode is not ObservabilityMode.STANDALONE:
         msg = (
             f"Observability mode is '{ctx.config.observability.mode}'. "
@@ -85,6 +102,11 @@ def obs_up(ctx: ClusterContext, *, open_firewall: bool = True) -> None:
     )
     if open_firewall:
         ensure_syslog_firewall(ctx.config.observability.syslog_port)
+    if wait_ready:
+        _wait_for_http_ok(
+            f"{ctx.config.observability.grafana_local_url}/api/health",
+            timeout=ready_timeout,
+        )
 
 
 def obs_down(ctx: ClusterContext) -> bool:
