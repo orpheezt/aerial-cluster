@@ -32,6 +32,7 @@ clusty verify
 ## Documentation
 
 - [Architecture](docs/architecture.md)
+- [Tailscale](docs/tailscale.md)
 - [Standalone Ansible & Roles (`iac/`)](iac/README.md)
 - [Sharing & Workshops](docs/sharing.md)
 - [MCP & Agent Skills](docs/mcp-and-skills.md)

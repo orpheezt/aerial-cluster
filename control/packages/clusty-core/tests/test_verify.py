@@ -52,9 +52,11 @@ def _mock_healthy(
             "kexalgorithms mlkem768x25519-sha256\npasswordauthentication no\npermitrootlogin no\n"
         ),
         (gw, "openssl list -kem-algorithms"): _cp("  { MLKEM768 } @ default\n"),
-        (gw, "cat /etc/ssl/openssl.cnf"): _cp(
-            "MinProtocol = TLSv1.3\nGroups = X25519MLKEM768:X25519\n"
-        ),
+        (
+            gw,
+            "cat /etc/ssl/openssl.cnf /etc/ssl/openssl.conf.d/*.cnf 2>/dev/null "
+            "|| cat /etc/ssl/openssl.cnf",
+        ): _cp("MinProtocol = TLSv1.3\nGroups = X25519MLKEM768:X25519\n"),
         (ctrl, "sudo stat -c '%a %U:%G %s' /etc/slurm/slurm.key"): _cp("600 slurm:slurm 32\n"),
         (gw, "scontrol ping"): _cp("Slurmctld(primary) at aerial-controller is UP\n"),
         (gw, "sinfo -h"): _cp("compute* up infinite 2 idle aerial-node[01-02]\n"),
@@ -140,7 +142,11 @@ def test_verify_cluster_openssl_slurm_key_ufw_and_metrics_failures(
         monkeypatch,
         overrides={
             (gw, "openssl list -kem-algorithms"): _cp("none\n"),
-            (gw, "cat /etc/ssl/openssl.cnf"): _cp("MinProtocol = TLSv1.2\n"),
+            (
+                gw,
+                "cat /etc/ssl/openssl.cnf /etc/ssl/openssl.conf.d/*.cnf 2>/dev/null "
+                "|| cat /etc/ssl/openssl.cnf",
+            ): _cp("MinProtocol = TLSv1.2\n"),
             (ctrl, "sudo stat -c '%a %U:%G %s' /etc/slurm/slurm.key"): _cp("644 root:root 16\n"),
             (node01.ip, "sudo ufw status"): _cp("Status: inactive\n"),
             (node02.ip, "sudo ufw status"): CommandError(["ssh"], 255, "Connection refused"),

@@ -83,7 +83,11 @@ def _check_openssl_pqc_tls(ctx: ClusterContext) -> CheckResult:
     name = "OpenSSL PQC TLS"
     try:
         kem_out = ctx.gateway_ssh("openssl list -kem-algorithms", timeout=10).stdout
-        cnf_out = ctx.gateway_ssh("cat /etc/ssl/openssl.cnf", timeout=10).stdout
+        cnf_out = ctx.gateway_ssh(
+            "cat /etc/ssl/openssl.cnf /etc/ssl/openssl.conf.d/*.cnf 2>/dev/null "
+            "|| cat /etc/ssl/openssl.cnf",
+            timeout=10,
+        ).stdout
     except _PROBE_ERRORS as exc:
         return CheckResult(name=name, passed=False, detail=str(exc))
 
@@ -94,16 +98,16 @@ def _check_openssl_pqc_tls(ctx: ClusterContext) -> CheckResult:
     if "MLKEM" not in kem_out:
         missing.append("MLKEM in openssl list -kem-algorithms")
     if "X25519MLKEM768" not in active_cnf:
-        missing.append("X25519MLKEM768 in /etc/ssl/openssl.cnf")
+        missing.append("X25519MLKEM768 in OpenSSL config")
     if "TLSv1.3" not in active_cnf:
-        missing.append("TLSv1.3 in /etc/ssl/openssl.cnf")
+        missing.append("TLSv1.3 in OpenSSL config")
 
     if missing:
         return CheckResult(name=name, passed=False, detail=f"missing {', '.join(missing)}")
     return CheckResult(
         name=name,
         passed=True,
-        detail="MLKEM available; /etc/ssl/openssl.cnf configures X25519MLKEM768 + TLSv1.3",
+        detail="MLKEM available; OpenSSL config enables X25519MLKEM768 + TLSv1.3",
     )
 
 
